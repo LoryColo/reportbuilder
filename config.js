@@ -1,11 +1,9 @@
 // Configurazione Firebase per i salvataggi online.
-// Incolla qui sotto l'oggetto firebaseConfig del tuo progetto (Firebase console → Impostazioni progetto → Le tue app → Web).
-// Se lasci apiKey vuoto, il tool funziona lo stesso ma salva solo nel browser.
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyCDyukMoKB2vheTNARAYjwbVXawJntYteM",
+  authDomain: "reportbuilder-b6498.firebaseapp.com",
+  projectId: "reportbuilder-b6498",
+  storageBucket: "reportbuilder-b6498.firebasestorage.app",
+  messagingSenderId: "830420149109",
+  appId: "1:830420149109:web:b01da5b711760557cfa93c"
 };
