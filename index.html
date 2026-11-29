@@ -542,13 +542,14 @@ function cloudSave(id,rec){if(!fb||!me)return;if(!cloudReady){pending.add(id);re
  if(!c){data.owner=me.uid;data.ownerEmail=me.email.toLowerCase();data.editors=[];CLOUD[id]={owner:me.uid,ownerEmail:data.ownerEmail,editors:[]}}
  if(rec.json.length>900000){setStatus('Report too large to save online');return}
  const ref=fb.F.doc(fb.db,'reports',id),isNew=!c;
+ if(isNew){saving=saving.then(()=>fb.F.setDoc(ref,data)).then(()=>{BASE[id]=data.json;if(id===RID)setStatus('Saved online')},e=>{console.warn(e);delete CLOUD[id];setStatus('Online save failed ('+(e.code||e.message||'error')+') · kept in this browser')});shareBtn();return}
  saving=saving.then(()=>fb.F.runTransaction(fb.db,async tx=>{const s=await tx.get(ref);
    if(!s.exists()){if(!isNew&&CLOUD[id]&&CLOUD[id].owner!==me.uid)throw new Error('gone');const full={...data,owner:CLOUD[id].owner,ownerEmail:CLOUD[id].ownerEmail,editors:CLOUD[id].editors||[]};tx.set(ref,full);return data.json}
    const d=s.data();if(d.json===rec.json||!BASE[id]||d.json===BASE[id]){tx.update(ref,{title:data.title,json:data.json,updated:data.updated,updatedBy:data.updatedBy});return data.json}
    mergeConflicts=0;const m=merge3(JSON.parse(BASE[id]),JSON.parse(rec.json),migrate4(JSON.parse(d.json))),mj=JSON.stringify(m);
    tx.update(ref,{title:m.title||'Untitled',json:mj,updated:Date.now(),updatedBy:me.email});return mj}))
   .then(mj=>{BASE[id]=mj;if(mj!==rec.json){REPORTS[id]={...REPORTS[id],json:mj,title:JSON.parse(mj).title||'Untitled'};persistLocal();if(id===RID&&!dirty)applyMerged(JSON.parse(mj))}if(id===RID)setStatus('Saved online')},
-   e=>{console.warn(e);setStatus('Online save failed · kept in this browser')});
+   e=>{console.warn(e);setStatus('Online save failed ('+(e.code||e.message||'error')+') · kept in this browser')});
  shareBtn()}
 function renderShare(){const c=CLOUD[RID]||{editors:[]};
  $('dlgl').innerHTML=c.editors.length?c.editors.map(e=>`<div class="erow"><span>${esc(e)}</span><button class="ib del" data-rm="${esc(e)}">Remove</button></div>`).join(''):'<p class="hint">Not shared with anyone yet.</p>'}
