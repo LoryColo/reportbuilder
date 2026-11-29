@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /reports/{reportId} {
+      function signedIn() { return request.auth != null && request.auth.token.email != null; }
+      function myEmail() { return request.auth.token.email.lower(); }
+      function isOwner(d) { return d.owner == request.auth.uid; }
+      function isEditor(d) { return myEmail() in d.editors; }
+
+      allow read: if signedIn() && (isOwner(resource.data) || isEditor(resource.data));
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.editors is list;
+      allow update: if signedIn()
+        && (isOwner(resource.data) || isEditor(resource.data))
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && (isOwner(resource.data) || request.resource.data.editors == resource.data.editors);
+      allow delete: if signedIn() && isOwner(resource.data);
+    }
+  }
+}
