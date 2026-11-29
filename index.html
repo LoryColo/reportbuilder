@@ -337,17 +337,17 @@ $('ed').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return
  changed()});
 $('ed').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const [act,a,c]=b.dataset.act.split(':');const v=R.versions[vEdit];const i=+a,j=+c;
  switch(act){
-  case 'add-step':R.steps.push({title:'',team:'',text:''});break;
+  case 'add-step':R.steps.push({_id:uid8(),title:'',team:'',text:''});break;
   case 'del-step':R.steps.splice(i,1);break;case 'up-step':mv(R.steps,i,-1);break;case 'dn-step':mv(R.steps,i,1);break;
   case 'ver':vEdit=i;break;
-  case 'add-ver':R.versions.push({name:'Team '+(R.versions.length+1),paste:'',showdown:'',diff:true,calcs:''});vEdit=R.versions.length-1;break;
-  case 'dup-ver':{const n=clone(R.versions[i]);n.name=n.name+' (copy)';n.diff=true;R.versions.splice(i+1,0,n);vEdit=i+1;break}
+  case 'add-ver':R.versions.push({_id:uid8(),name:'Team '+(R.versions.length+1),paste:'',showdown:'',diff:true,calcs:''});vEdit=R.versions.length-1;break;
+  case 'dup-ver':{const n=clone(R.versions[i]);n._id=uid8();n.name=n.name+' (copy)';n.diff=true;R.versions.splice(i+1,0,n);vEdit=i+1;break}
   case 'del-ver':if(b.dataset.armed){R.versions.splice(i,1);if(R.cover>=R.versions.length)R.cover=0;if(R.muVer>=R.versions.length)R.muVer=R.versions.length-1;vEdit=Math.max(0,i-1)}else{b.dataset.armed=1;b.textContent='Click again to delete';return}break;
   case 'vup':mv(R.versions,i,-1);vEdit=i-1;break;
-  case 'add-mu':R.matchups.push({title:'',rating:'',paste:'',opp:'',desc:'',plans:[{l:['',''],b:['',''],note:''}]});break;
+  case 'add-mu':R.matchups.push({_id:uid8(),title:'',rating:'',paste:'',opp:'',desc:'',plans:[{_id:uid8(),l:['',''],b:['',''],note:''}]});break;
   case 'del-mu':if(b.dataset.armed){R.matchups.splice(i,1)}else{b.dataset.armed=1;b.textContent='Confirm';return}break;
   case 'up-mu':mv(R.matchups,i,-1);break;case 'dn-mu':mv(R.matchups,i,1);break;
-  case 'add-plan':R.matchups[i].plans.push({l:['',''],b:['',''],note:''});break;
+  case 'add-plan':R.matchups[i].plans.push({_id:uid8(),l:['',''],b:['',''],note:''});break;
   case 'del-plan':R.matchups[i].plans.splice(j,1);break;
   default:return}
  renderEditor();if(act!=='ver')changed()});
@@ -361,6 +361,9 @@ function migrate(r){
    const fix=a=>{const r=a.map(x=>{if(x.includes('/')){const alt=x.split('/').map(y=>y.trim());notes.push(alt.join(' or '));return alt[0]}return /^any$/i.test(x)?'Any':x});return [r[0]||'',r[1]||'']};
    return {l:fix(sp(p.lead)),b:fix(sp(p.back)),note:notes.length?'Back: '+notes.join('; '):''}})}}
  r.v=2;return r}
+const uid8=()=>Math.random().toString(36).slice(2,10);
+function migrate4(r){r=migrate3(r);const add=a=>(a||[]).forEach(x=>{if(x&&typeof x==='object'&&!x._id)x._id=uid8()});
+ add(r.steps);add(r.versions);add(r.matchups);(r.matchups||[]).forEach(m=>add(m.plans));r.v=Math.max(r.v||0,4);return r}
 function migrate3(r){r=migrate(r);if(r.v>=3)return r;
  r.matchups=[];for(const v of r.versions||[]){r.matchups.push(...(v.matchups||[]));delete v.matchups}
  r.muVer=(r.versions||[]).length?r.versions.length-1:0;r.v=3;return r}
@@ -388,9 +391,9 @@ function save(){if(!dirty)return;dirty=false;const rec={title:R.title||'Untitled
  if(fb&&me){cloudSave(RID,rec)}
  else if(db&&uid){saving=saving.then(()=>db.collection('data/users/'+uid).doc(RID).set(rec)).then(()=>setStatus('Saved to your account'),err=>{setStatus('Saved in this browser only');console.warn(err)})}else setStatus(fb?'Saved in this browser · sign in to save online':'Saved in this browser')}
 function fillSelect(){$('rsel').innerHTML=Object.entries(REPORTS).sort((a,b)=>b[1].updated-a[1].updated).map(([id,r])=>{const c=CLOUD[id],tag=c&&me&&c.owner!==me.uid?` · shared by ${c.ownerEmail}`:'';return `<option value="${id}"${id===RID?' selected':''}>${esc(r.title)}${esc(tag)}</option>`}).join('');shareBtn()}
-function openR(id){RID=id;R=migrate3(JSON.parse(REPORTS[id].json));fillSelect();renderEditor();render();try{localStorage.setItem('trb-current',id)}catch(_){}}
+function openR(id){RID=id;R=migrate4(JSON.parse(REPORTS[id].json));fillSelect();renderEditor();render();try{localStorage.setItem('trb-current',id)}catch(_){}}
 const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-function addReport(data){if(dirty)save();const id=newId();REPORTS[id]={title:data.title||'Untitled',json:JSON.stringify(migrate3(data)),updated:Date.now()};vEdit=0;openR(id);dirty=true;save()}
+function addReport(data){if(dirty)save();const id=newId();REPORTS[id]={title:data.title||'Untitled',json:JSON.stringify(migrate4(data)),updated:Date.now()};vEdit=0;openR(id);dirty=true;save()}
 $('rsel').addEventListener('change',e=>{if(dirty)save();vEdit=0;openR(e.target.value)});
 $('bnew').addEventListener('click',()=>addReport({v:3,title:'New team report',meta:'',cover:0,muVer:0,intro:'',steps:[],versions:[{name:'Team',paste:'',showdown:'',diff:false,calcs:''}],matchups:[],outro:''}));
 $('bdel').addEventListener('click',e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirm delete';setTimeout(()=>{delete b.dataset.armed;b.textContent='Delete'},3000);return}
@@ -421,8 +424,28 @@ $('pvp').addEventListener('click',()=>pv('p'));$('pvm').addEventListener('click'
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;$('main').dataset.tab=t;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));pv(t==='md'?'m':'p')}));
 window.addEventListener('beforeunload',()=>{if(dirty)save()});
 
+/* ---------- three-way merge ---------- */
+let mergeConflicts=0;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+function merge3(b,l,r){
+ if(same(l,r))return l;if(same(b,l))return r;if(same(b,r))return l;
+ if(isObj(l)&&isObj(r)){const o={},B=isObj(b)?b:{};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){const v=merge3(B[k],l[k],r[k]);if(v!==undefined)o[k]=v}return o}
+ if(Array.isArray(l)&&Array.isArray(r)){
+  const ided=a=>a.every(x=>isObj(x)&&x._id);
+  if(ided(l)&&ided(r)){const B=Array.isArray(b)&&ided(b)?b:[],bm=new Map(B.map(x=>[x._id,x])),lm=new Map(l.map(x=>[x._id,x])),rm=new Map(r.map(x=>[x._id,x]));
+   const order=r.map(x=>x._id);l.forEach((x,i)=>{if(!rm.has(x._id)&&!bm.has(x._id)){const prev=i>0?order.indexOf(l[i-1]._id):-1;order.splice(prev+1,0,x._id)}});
+   const out=[];for(const id of order){const inB=bm.has(id),inL=lm.has(id),inR=rm.has(id);
+    if(inB&&(!inL||!inR)){const kept=inL?lm.get(id):rm.get(id);if(kept&&!same(kept,bm.get(id))){mergeConflicts++;out.push(kept)}continue}
+    if(inL&&inR)out.push(merge3(bm.get(id),lm.get(id),rm.get(id)));else out.push(inL?lm.get(id):rm.get(id))}
+   return out}
+  if(Array.isArray(b)&&l.length===r.length&&b.length===l.length)return l.map((x,i)=>merge3(b[i],x,r[i]));
+ }
+ mergeConflicts++;return l}
+function applyMerged(obj){R=obj;const sc=$('ed').scrollTop;refocus(renderEditor);$('ed').scrollTop=sc;render()}
+
 /* ---------- cloud (Firebase, only outside Claude) ---------- */
-let fb=null,me=null,CLOUD={},unsubs=[],cloudReady=false,pending=new Set();
+let fb=null,me=null,CLOUD={},BASE={},unsubs=[],cloudReady=false,pending=new Set();
 const FBV='10.12.2';
 function shareBtn(){const c=CLOUD[RID];$('bshare').hidden=!(fb&&me&&(!c||c.owner===me.uid));}
 async function initCloud(){
@@ -447,9 +470,17 @@ function onAuth(){
   snap.docChanges().forEach(ch=>{const id=ch.doc.id,d=ch.doc.data();
    if(ch.type==='removed'){if(CLOUD[id]&&CLOUD[id].owner!==me.uid){delete CLOUD[id];delete REPORTS[id];if(id===RID)reopen=true}return}
    CLOUD[id]={owner:d.owner,ownerEmail:d.ownerEmail,editors:d.editors||[]};
-   if(!REPORTS[id]||REPORTS[id].updated<d.updated){REPORTS[id]={title:d.title,json:d.json,updated:d.updated};if(id===RID){if(!dirty)reopen=true;else toast((d.updatedBy||'Someone')+' also changed this report; your next save will overwrite theirs')}}});
+   const prev=BASE[id];if(prev===d.json)return;BASE[id]=d.json;
+   const loc=REPORTS[id];if(!loc){REPORTS[id]={title:d.title,json:d.json,updated:d.updated};return}
+   const locJson=id===RID?JSON.stringify(R):loc.json;if(locJson===d.json)return;
+   if(prev===undefined){if((loc.updated||0)>(d.updated||0)){pending.add(id);if(cloudReady)cloudSave(id,loc)}else{REPORTS[id]={title:d.title,json:d.json,updated:d.updated};if(id===RID)reopen=true}return}
+   mergeConflicts=0;const merged=merge3(JSON.parse(prev),JSON.parse(locJson),migrate4(JSON.parse(d.json))),mj=JSON.stringify(merged);
+   REPORTS[id]={title:merged.title||'Untitled',json:mj,updated:Math.max(loc.updated||0,d.updated||0)};
+   if(id===RID){applyMerged(merged);if(d.updatedBy&&d.updatedBy!==me.email)setStatus('Updated by '+d.updatedBy)}
+   if(mergeConflicts&&id===RID)toast('You and '+(d.updatedBy||'someone')+' edited the same field: your version was kept');
+   if(mj!==d.json){if(id===RID){dirty=true;clearTimeout(saveT);saveT=setTimeout(save,800)}else cloudSave(id,REPORTS[id])}});
   persistLocal();
-  if(reopen){if(!REPORTS[RID])RID=Object.keys(REPORTS)[0];const v=vEdit;openR(RID);vEdit=v;renderEditor();}else fillSelect();
+  if(reopen){if(!REPORTS[RID])RID=Object.keys(REPORTS)[0];const v=vEdit,sc=$('ed').scrollTop;openR(RID);vEdit=v;refocus(renderEditor);$('ed').scrollTop=sc}else fillSelect();
   if(++first===2&&!cloudReady){cloudReady=true;uploadLocal();setStatus('Saved online')}};
  const err=e=>{console.warn(e);setStatus('Online sync error: '+(e.code||'error'))};
  unsubs.push(onSnapshot(query(col,where('owner','==',me.uid)),handle,err));
@@ -464,7 +495,14 @@ function cloudSave(id,rec){if(!fb||!me)return;if(!cloudReady){pending.add(id);re
  const c=CLOUD[id],data={title:rec.title,json:rec.json,updated:rec.updated,updatedBy:me.email};
  if(!c){data.owner=me.uid;data.ownerEmail=me.email.toLowerCase();data.editors=[];CLOUD[id]={owner:me.uid,ownerEmail:data.ownerEmail,editors:[]}}
  if(rec.json.length>900000){setStatus('Report too large to save online');return}
- saving=saving.then(()=>fb.F.setDoc(fb.F.doc(fb.db,'reports',id),data,{merge:true})).then(()=>{if(id===RID)setStatus('Saved online')},e=>{console.warn(e);setStatus('Online save failed · kept in this browser')});
+ const ref=fb.F.doc(fb.db,'reports',id),isNew=!c;
+ saving=saving.then(()=>fb.F.runTransaction(fb.db,async tx=>{const s=await tx.get(ref);
+   if(!s.exists()){if(!isNew&&CLOUD[id]&&CLOUD[id].owner!==me.uid)throw new Error('gone');const full={...data,owner:CLOUD[id].owner,ownerEmail:CLOUD[id].ownerEmail,editors:CLOUD[id].editors||[]};tx.set(ref,full);return data.json}
+   const d=s.data();if(d.json===rec.json||!BASE[id]||d.json===BASE[id]){tx.update(ref,{title:data.title,json:data.json,updated:data.updated,updatedBy:data.updatedBy});return data.json}
+   mergeConflicts=0;const m=merge3(JSON.parse(BASE[id]),JSON.parse(rec.json),migrate4(JSON.parse(d.json))),mj=JSON.stringify(m);
+   tx.update(ref,{title:m.title||'Untitled',json:mj,updated:Date.now(),updatedBy:me.email});return mj}))
+  .then(mj=>{BASE[id]=mj;if(mj!==rec.json){REPORTS[id]={...REPORTS[id],json:mj,title:JSON.parse(mj).title||'Untitled'};persistLocal();if(id===RID&&!dirty)applyMerged(JSON.parse(mj))}if(id===RID)setStatus('Saved online')},
+   e=>{console.warn(e);setStatus('Online save failed · kept in this browser')});
  shareBtn()}
 function renderShare(){const c=CLOUD[RID]||{editors:[]};
  $('dlgl').innerHTML=c.editors.length?c.editors.map(e=>`<div class="erow"><span>${esc(e)}</span><button class="ib del" data-rm="${esc(e)}">Remove</button></div>`).join(''):'<p class="hint">Not shared with anyone yet.</p>'}
