@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Team Report Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -114,13 +114,47 @@ pre.src{white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Me
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:900px){.tabs{display:flex}.pvbar{display:none}main{grid-template-columns:minmax(0,1fr)}#ed{border-right:0}main[data-tab=edit] #pv,main[data-tab=preview] #ed,main[data-tab=md] #ed{display:none}.top select{max-width:170px}}
+#bmenu{display:none}
+.secnav{display:none}
+details.card{display:block}
+details.card>summary{list-style:none;cursor:pointer}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary .tt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+details.card>summary .tt::before{content:"";width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .15s;flex:none}
+details.card[open]>summary .tt::before{transform:rotate(45deg)}
+details.card:not([open])>summary{margin:-2px 0}
+.mini{display:inline-flex;gap:2px;align-items:center}
+.pastebtn{justify-self:start;min-height:36px}
+.sheet{position:fixed;inset:0;background:rgba(10,12,18,.5);z-index:30;display:flex;align-items:flex-end}
+.sheet[hidden]{display:none}
+.sheetbox{background:var(--panel);color:var(--ink);width:100%;border-radius:16px 16px 0 0;padding:10px 12px calc(12px + env(safe-area-inset-bottom));display:grid;gap:6px;max-height:80vh;overflow:auto}
+.sheetbox .sh{font-size:13px;color:var(--mut);padding:6px 4px}
+.sheetbox button{min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-weight:600;font-size:16px;text-align:left;padding:0 16px;cursor:pointer}
+.sheetbox button.pri{background:var(--red);border-color:var(--red);color:#fff}
+.sheetbox button.del{color:var(--redink)}
+@media(max-width:900px){.tabs{display:flex;order:3;border-bottom:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{border-bottom:0;border-top:3px solid transparent;min-height:54px;font-size:15px}
+.tabs button[aria-selected=true]{border-top-color:var(--red)}
+.secnav{display:flex;gap:6px;overflow-x:auto;position:sticky;top:-16px;z-index:4;background:var(--bg);margin:-16px calc(-1*max(16px,1.5vw)) 12px;padding:10px max(16px,1.5vw);border-bottom:1px solid var(--line)}
+.secnav button{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;min-height:40px;padding:0 11px;font-size:14px;font-weight:600;cursor:pointer}
+.secnav{gap:5px}
+.secnav button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+details.sec>summary{display:none}
+details.card:not([open])>summary .row{display:none}
+details.card>summary .row{flex-wrap:nowrap;flex:none}
+.pick select{font-size:14px}
+details.sec .body{padding-top:16px}
+.ib{min-height:44px;min-width:44px}
+#ed,#pv{padding-bottom:24px}
+.paper{padding:16px;border-radius:10px}
+.pvbar{display:none}main{grid-template-columns:minmax(0,1fr)}#ed{border-right:0}main[data-tab=edit] #pv,main[data-tab=preview] #ed,main[data-tab=md] #ed{display:none}.top select{max-width:170px}}
+@media(max-width:700px){.top .sp{display:none}.brand .bt{display:none}.brand{margin-right:0}.top .tb{display:none}.top #bmenu{display:inline-flex;align-items:center}.who{display:none}.top select{flex:1;max-width:none;min-width:0}.top{padding-top:calc(8px + env(safe-area-inset-top))}.status{width:100%;order:9;font-size:12px}}
 @media(max-width:600px){.status{width:100%;order:9}.row2,.row3{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 <div class="top">
-<div class="brand"><span class="ball" aria-hidden="true"></span>Team Report Builder</div>
+<div class="brand"><span class="ball" aria-hidden="true"></span><span class="bt">Team Report Builder</span></div>
 <select id="rsel" aria-label="Report"></select>
 <button class="tb" id="bnew">New</button>
 <button class="tb" id="bdel">Delete</button>
@@ -134,6 +168,7 @@ pre.src{white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Me
 <button class="tb" id="blogout" hidden>Sign out</button>
 <button class="tb" id="bmd">Plain .md</button>
 <button class="tb pri" id="bzip">Download for GitHub (.zip)</button>
+<button class="tb" id="bmenu" aria-label="Menu" aria-haspopup="true">Menu</button>
 </div>
 <div class="tabs" role="tablist"><button data-t="edit" aria-selected="true">Edit</button><button data-t="preview" aria-selected="false">Preview</button><button data-t="md" aria-selected="false">README.md</button></div>
 <main id="main" data-tab="edit">
@@ -149,6 +184,7 @@ pre.src{white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Me
 <div id="dlgl"></div>
 <div class="row" style="flex-wrap:nowrap"><input type="text" id="dlge" placeholder="friend@gmail.com" aria-label="Email to invite"><button class="tb pri" id="dlga">Add</button></div>
 </div></div>
+<div class="sheet" id="sheet" hidden><div class="sheetbox" role="menu" id="sheetbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="marked.min.js"></script>
 <script src="config.js" onerror="void 0"></script>
@@ -292,21 +328,23 @@ function renderEditor(){
  const vs=R.versions;vEdit=Math.max(0,Math.min(vEdit,vs.length-1));const v=vs[vEdit];
  const open=new Set([...document.querySelectorAll('details.sec[open]')].map(d=>d.dataset.s));const o=s=>open.size?(open.has(s)?' open':''):(s==='team'||s==='mu'?' open':'');
  const sets=v?parseSD(v.showdown):[];const P=`versions.${vEdit}`;const msets=parseSD((vs[R.muVer]||vs[vs.length-1]||{}).showdown);
- $('ed').innerHTML=`<details class="sec" data-s="info"${o('info')}><summary>Report</summary><div class="body">
+ const mob=isMob(),co=(id)=>OPEN.has(id)?OPEN.get(id):!mob;
+ const navs=[['info','Report'],['steps','Building'],['team','Team'],['calcs','Calcs'],['mu','Matchups']];
+ $('ed').innerHTML=`<nav class="secnav" aria-label="Sections">${navs.map(([s,l])=>`<button data-sec="${s}" aria-pressed="${SEC===s}">${l}</button>`).join('')}</nav><details class="sec" data-s="info"${o('info')}><summary>Report</summary><div class="body">
  ${F('title',R.title,'Title')}${F('meta',R.meta,'Subtitle','VGC team report · Regulation · Your name')}
  <label class="f">Team shown in the header<select class="in" data-k="cover" data-num="1">${vs.map((x,i)=>`<option value="${i}"${+R.cover===i?' selected':''}>${esc(x.name||'Team '+(i+1))}</option>`).join('')}</select></label>
  ${T('intro',R.intro,'Intro','','Markdown. {Species} or {Species @ Item} inserts a sprite.')}
  ${T('outro',R.outro,'Closing thoughts','','Optional')}</div></details>
  <details class="sec" data-s="steps"${o('steps')}><summary>Teambuilding steps</summary><div class="body">
- ${R.steps.map((st,i)=>{const tl=teamLines(st.team);return `<div class="card"><div class="ch"><b>Step ${i+1}</b><span class="row">${B('up-step:'+i,'↑','ib','Move up')}${B('dn-step:'+i,'↓','ib','Move down')}${B('del-step:'+i,'Remove','ib del')}</span></div>
+ ${R.steps.map((st,i)=>{const tl=teamLines(st.team);return `<details class="card" data-cid="${st._id}"${co(st._id)?' open':''}><summary class="ch"><b class="tt">${esc(st.title||'Step '+(i+1))} <span class="mini">${chips(tl,22).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B('up-step:'+i,'↑','ib','Move up')}${B('dn-step:'+i,'↓','ib','Move down')}${B('del-step:'+i,'Remove','ib del')}</span></summary>
   ${F(`steps.${i}.title`,st.title,'Title')}
   <div class="row2">${T(`steps.${i}.team`,st.team,'Team','code','Species @ Item per line, + marks new','',150)}<div class="f"><span class="hint">Preview</span><span data-chips="steps.${i}.team">${chips(tl)}</span>${warnFor(tl)}</div></div>
-  ${T(`steps.${i}.text`,st.text,'Text','','Markdown')}</div>`}).join('')}
+  ${T(`steps.${i}.text`,st.text,'Text','','Markdown')}</details>`}).join('')}
  ${B('add-step','+ Add step','add')}</div></details>
  <details class="sec" data-s="team"${o('team')}><summary>Team versions</summary><div class="body">
  <div class="vt">${vs.map((x,i)=>`<button data-act="ver:${i}" aria-pressed="${i===vEdit}">${esc(x.name||'Team '+(i+1))}</button>`).join('')}<button data-act="add-ver">+ Version</button></div>
  ${v?`<div class="row2">${F(`${P}.name`,v.name,'Version name','LAIC (v2)')}${F(`${P}.paste`,v.paste,'Pokepaste link','https://pokepast.es/…')}</div>
- ${T(`${P}.showdown`,v.showdown,'Team','code','open the pokepaste, select all the text and paste it here (or paste a Showdown export)')}
+ ${T(`${P}.showdown`,v.showdown,'Team','code','open the pokepaste, select all the text and paste it here (or paste a Showdown export)')}${B(`paste:${P}.showdown`,'Paste from clipboard','ib pastebtn')}
  <div><span data-chips="sd">${chips(sets.map(s=>({sp:s.species,item:s.item})),44)}</span><div class="hint" id="nparsed">${sets.length} Pokémon parsed</div>${warnFor(sets.map(s=>({sp:s.species,item:s.item})))}</div>
  ${vEdit>0?`<label class="row hint"><input type="checkbox" data-k="${P}.diff"${v.diff?' checked':''}> Mark changes vs ${esc(vs[vEdit-1].name)}</label>`:''}
  <div class="row">${vEdit>0?B('vup:'+vEdit,'Move earlier'):''}${B('dup-ver:'+vEdit,'Duplicate as new version')}${vs.length>1?B('del-ver:'+vEdit,'Delete version','ib del'):''}</div>`:''}
@@ -314,16 +352,21 @@ function renderEditor(){
  ${v?`<details class="sec" data-s="calcs"${o('calcs')}><summary>Calcs · ${esc(v.name)}</summary><div class="body">${T(`${P}.calcs`,v.calcs,'Calcs','code','paste lines from the damage calculator; shown as a code block','32+ Atk Kingambit Sucker Punch vs. 26 HP / 0 Def Mega Froslass: 85.3 - 101.7% -- 6.25% chance to OHKO')}</div></details>`:''}
  <details class="sec" data-s="mu"${o('mu')}><summary>Matchups</summary><div class="body">
  <label class="f">Team used for lead / back<select class="in" data-k="muVer" data-num="1">${vs.map((x,i)=>`<option value="${i}"${+R.muVer===i?' selected':''}>${esc(x.name||'Team '+(i+1))}</option>`).join('')}</select></label>
- ${R.matchups.map((m,i)=>{const op=oppList(m.opp),Q=`matchups.${i}`;return `<div class="card"><div class="ch"><b>${esc(m.title||'Matchup '+(i+1))}${RATE[m.rating]?`<span class="badge b-${m.rating}">${RATE[m.rating]}</span>`:''}</b><span class="row">${B(`up-mu:${i}`,'↑','ib','Move up')}${B(`dn-mu:${i}`,'↓','ib','Move down')}${B(`del-mu:${i}`,'Remove','ib del')}</span></div>
+ ${R.matchups.map((m,i)=>{const op=oppList(m.opp),Q=`matchups.${i}`;return `<details class="card" data-cid="${m._id}"${co(m._id)?' open':''}><summary class="ch"><b class="tt">${esc(m.title||'Matchup '+(i+1))}${RATE[m.rating]?`<span class="badge b-${m.rating}">${RATE[m.rating]}</span>`:''}<span class="mini">${chips(op,22).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B(`up-mu:${i}`,'↑','ib','Move up')}${B(`dn-mu:${i}`,'↓','ib','Move down')}${B(`del-mu:${i}`,'Remove','ib del')}</span></summary>
   <div class="row3">${F(`${Q}.title`,m.title,'Name','Big lizards, Big 6…')}<label class="f">Matchup<select class="in" data-k="${Q}.rating"><option value="">No label</option>${Object.entries(RATE).map(([k,l])=>`<option value="${k}"${m.rating===k?' selected':''}>${l}</option>`).join('')}</select></label>${F(`${Q}.paste`,m.paste,'Opponent paste','https://pokepast.es/…')}</div>
-  <div class="row2">${T(`${Q}.opp`,m.opp,'Opponent team','code','Species @ Item per line, or paste their whole team','',130)}<div class="f"><span class="hint">Preview</span><span data-chips="${Q}.opp" data-opp="1">${chips(op)}</span>${warnFor(op)}</div></div>
+  <div class="row2"><div class="f">${T(`${Q}.opp`,m.opp,'Opponent team','code','Species @ Item per line, or paste their whole team','',130)}${B(`paste:${Q}.opp`,'Paste from clipboard','ib pastebtn')}</div><div class="f"><span class="hint">Preview</span><span data-chips="${Q}.opp" data-opp="1">${chips(op)}</span>${warnFor(op)}</div></div>
   ${T(`${Q}.desc`,m.desc,'How to play it','','Markdown','',70)}
   ${m.plans.map((p,j)=>`<div class="plan"><div class="ch"><span class="hint"><b style="font:600 13px Inter">Plan ${j+1}</b></span>${B(`del-plan:${i}:${j}`,'✕','ib del','Remove plan')}</div>
    <div class="lbls"><span>LEAD</span><span>BACK</span></div>
    <div class="sel"><div class="g">${pick(`${Q}.plans.${j}.l.0`,p.l[0],msets)}${pick(`${Q}.plans.${j}.l.1`,p.l[1],msets)}</div><div class="g">${pick(`${Q}.plans.${j}.b.0`,p.b[0],msets)}${pick(`${Q}.plans.${j}.b.1`,p.b[1],msets)}</div></div>
    <textarea data-k="${Q}.plans.${j}.note" placeholder="Plan note (e.g. HH Expanding Force)" aria-label="Plan note" style="min-height:64px">${esc(p.note)}</textarea></div>`).join('')}
-  ${B(`add-plan:${i}`,'+ Plan','add')}</div>`}).join('')}
- ${B('add-mu','+ Add matchup','add')}</div></details>`}
+  ${B(`add-plan:${i}`,'+ Plan','add')}</details>`}).join('')}
+ ${B('add-mu','+ Add matchup','add')}</div></details>`;
+ if(mob)document.querySelectorAll('#ed details.sec').forEach(d=>{d.hidden=d.dataset.s!==SEC;d.open=true})}
+const isMob=()=>matchMedia('(max-width:900px)').matches;
+let SEC='team';const OPEN=new Map();
+$('ed').addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.card'))OPEN.set(d.dataset.cid,d.open)},true);
+matchMedia('(max-width:900px)').addEventListener('change',()=>{if(R)renderEditor()});
 function setPath(o,path,val){const ks=path.split('.');let c=o;for(let i=0;i<ks.length-1;i++)c=c[ks[i]];c[ks.at(-1)]=val}
 const mv=(arr,i,d)=>{const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]]};
 function refocus(fn){const a=document.activeElement?.dataset?.k,pos=document.activeElement?.selectionStart;fn();if(a){const el=document.querySelector(`[data-k="${CSS.escape(a)}"]`);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(_){}}}}
@@ -335,16 +378,19 @@ $('ed').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return
  else if(t.tagName==='SELECT'||t.type==='checkbox')renderEditor();
  else if(/\.name$|\.title$/.test(k)&&k!=='title'){clearTimeout(renderEditor.t);renderEditor.t=setTimeout(()=>refocus(renderEditor),800)}
  changed()});
-$('ed').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const [act,a,c]=b.dataset.act.split(':');const v=R.versions[vEdit];const i=+a,j=+c;
+$('ed').addEventListener('click',e=>{const sb=e.target.closest('[data-sec]');if(sb){SEC=sb.dataset.sec;renderEditor();$('ed').scrollTop=0;return}
+ const b=e.target.closest('[data-act]');if(!b)return;if(b.closest('summary'))e.preventDefault();
+ if(b.dataset.act.startsWith('paste:')){const key=b.dataset.act.slice(6),el=document.querySelector(`[data-k="${CSS.escape(key)}"]`);
+  (navigator.clipboard&&navigator.clipboard.readText?navigator.clipboard.readText():Promise.reject()).then(t=>{if(!t){toast('Clipboard is empty');return}el.value=t;el.dispatchEvent(new Event('input',{bubbles:true}));toast('Pasted')}).catch(()=>{el.focus();toast('Long-press the field and choose Paste')});return}const [act,a,c]=b.dataset.act.split(':');const v=R.versions[vEdit];const i=+a,j=+c;
  switch(act){
-  case 'add-step':R.steps.push({_id:uid8(),title:'',team:'',text:''});break;
+  case 'add-step':{const id=uid8();OPEN.set(id,true);R.steps.push({_id:id,title:'',team:'',text:''});break}
   case 'del-step':R.steps.splice(i,1);break;case 'up-step':mv(R.steps,i,-1);break;case 'dn-step':mv(R.steps,i,1);break;
   case 'ver':vEdit=i;break;
   case 'add-ver':R.versions.push({_id:uid8(),name:'Team '+(R.versions.length+1),paste:'',showdown:'',diff:true,calcs:''});vEdit=R.versions.length-1;break;
   case 'dup-ver':{const n=clone(R.versions[i]);n._id=uid8();n.name=n.name+' (copy)';n.diff=true;R.versions.splice(i+1,0,n);vEdit=i+1;break}
   case 'del-ver':if(b.dataset.armed){R.versions.splice(i,1);if(R.cover>=R.versions.length)R.cover=0;if(R.muVer>=R.versions.length)R.muVer=R.versions.length-1;vEdit=Math.max(0,i-1)}else{b.dataset.armed=1;b.textContent='Click again to delete';return}break;
   case 'vup':mv(R.versions,i,-1);vEdit=i-1;break;
-  case 'add-mu':R.matchups.push({_id:uid8(),title:'',rating:'',paste:'',opp:'',desc:'',plans:[{_id:uid8(),l:['',''],b:['',''],note:''}]});break;
+  case 'add-mu':OPEN.set('__new',1);R.matchups.push({_id:(()=>{const id=uid8();OPEN.set(id,true);return id})(),title:'',rating:'',paste:'',opp:'',desc:'',plans:[{_id:uid8(),l:['',''],b:['',''],note:''}]});break;
   case 'del-mu':if(b.dataset.armed){R.matchups.splice(i,1)}else{b.dataset.armed=1;b.textContent='Confirm';return}break;
   case 'up-mu':mv(R.matchups,i,-1);break;case 'dn-mu':mv(R.matchups,i,1);break;
   case 'add-plan':R.matchups[i].plans.push({_id:uid8(),l:['',''],b:['',''],note:''});break;
@@ -514,6 +560,14 @@ const addEditor=()=>{const v=$('dlge').value.trim().toLowerCase();if(!/^[^@\s]+@
  const c=CLOUD[RID];if(!c)return;if(v===c.ownerEmail||c.editors.includes(v)){$('dlge').value='';return}$('dlge').value='';saving.then(()=>setEditors([...c.editors,v]))};
 $('dlga').addEventListener('click',addEditor);$('dlge').addEventListener('keydown',e=>{if(e.key==='Enter')addEditor()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').hidden=true});
+
+/* ---------- mobile menu ---------- */
+const SHEET=[['bnew','New report'],['bimp','Import .md / .zip'],['bshare','Share'],['bzip','Download for GitHub (.zip)','pri'],['bmd','Download plain .md'],['blogin','Sign in with Google','pri'],['blogout','Sign out'],['bdel','','del']];
+function renderSheet(){$('sheetbox').innerHTML=(me?`<div class="sh">Signed in as ${esc(me.email)}</div>`:'')+`<div class="sh">${esc($('status').textContent)}</div>`+
+ SHEET.filter(([id])=>!$(id).hidden).map(([id,l,c])=>`<button data-proxy="${id}" class="${c||''}">${id==='bdel'?($('bdel').dataset.armed?'Tap again to delete':'Delete report'):l}</button>`).join('')+`<button data-proxy="close">Close</button>`}
+$('bmenu').addEventListener('click',()=>{renderSheet();$('sheet').hidden=false});
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'){$('sheet').hidden=true;return}const b=e.target.closest('[data-proxy]');if(!b)return;const id=b.dataset.proxy;
+ if(id==='close'){$('sheet').hidden=true;return}$(id).click();if(id==='bdel'&&$('bdel').dataset.armed){renderSheet();return}$('sheet').hidden=true});
 
 /* ---------- boot ---------- */
 async function boot(){
