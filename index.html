@@ -293,7 +293,7 @@ function gen(R,mode){
     if(m.desc.trim())L.push(shortcodes(mode,m.desc),'');
     const slot=arr=>arr.filter(Boolean).map(n=>{if(/^any$/i.test(n))return '<i>Any</i>';const t=findSet(ms,n);return `${img(mode,t?t.species:n,t?t.item:'',48,t?.shiny)} ${esc(disp(t?t.species:n))}`}).join('<br>')||'—';
     if(m.plans.length){const notes=m.plans.some(p=>p.note.trim());L.push(`| | Lead | Back |${notes?' Notes |':''}`,`|---|---|---|${notes?'---|':''}`);
-     m.plans.forEach((p,i)=>L.push(`| ${m.plans.length>1?'Plan '+(i+1):'Plan'} | ${slot(p.l)} | ${slot(p.b)} |${notes?' '+esc(p.note).replace(/\|/g,'\\|')+' |':''}`));L.push('')}}}
+     m.plans.forEach((p,i)=>L.push(`| ${m.plans.length>1?'Plan '+(i+1):'Plan'} | ${slot(p.l)} | ${slot(p.b)} |${notes?' '+esc(p.note.trim()).replace(/\|/g,'\\|').replace(/\r?\n+/g,'<br>')+' |':''}`));L.push('')}}}
  if(R.outro.trim())L.push('## Closing thoughts','',shortcodes(mode,R.outro),'');
  L.push(`<sub>Sprites: Pokémon HOME renders via PokeAPI. Built with Team Report Builder.</sub>`,'');
  L.push(`<!-- team-report-data:${btoa(unescape(encodeURIComponent(JSON.stringify(R))))} -->`);
