@@ -1,6 +1,10 @@
-// Prova di fattibilità: login con Patreon e elenco degli abbonamenti dell'utente.
-// Serve a verificare che una sola app Patreon veda gli abbonamenti a campagne di altri autori.
-// Non salva niente: mostra la risposta e basta.
+// Login Worker for the report viewer.
+//   /patreon/login?return=<viewer url>  -> Patreon OAuth
+//   /patreon/callback                    -> reads the patron's active memberships, signs a Firebase
+//                                           custom token {patreon: {campaignId: cents}} and sends the
+//                                           browser back to <viewer url>#ct=<token>
+//   /frame                               -> isolated frame the viewer renders reports into
+// Stores nothing. Secrets: PATREON_CLIENT_ID, PATREON_CLIENT_SECRET, STATE_SECRET, FIREBASE_SA_KEY.
 
 const AUTHORIZE = 'https://www.patreon.com/oauth2/authorize';
 const TOKEN = 'https://www.patreon.com/api/oauth2/token';
@@ -17,23 +21,60 @@ async function hmac(secret, data) {
   return b64url(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
 
-// state = <nonce>.<scadenza>.<firma>; il nonce va anche in un cookie, così il callback
-// accetta solo un login partito da questo stesso browser.
-async function makeState(secret, now) {
+// state = <nonce>.<expiry>.<return url, base64url>.<signature>
+async function makeState(secret, now, ret) {
   const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
-  const exp = now + STATE_TTL;
-  return { nonce, state: `${nonce}.${exp}.${await hmac(secret, `${nonce}.${exp}`)}` };
+  const body = `${nonce}.${now + STATE_TTL}.${b64url(enc.encode(ret))}`;
+  return { nonce, state: `${body}.${await hmac(secret, body)}` };
 }
 
+// Returns the return url when the state is valid, else null.
 async function checkState(secret, state, cookieNonce, now) {
-  const [nonce, exp, sig] = String(state || '').split('.');
-  if (!nonce || !exp || !sig || nonce !== cookieNonce) return false;
-  if (Number(exp) < now) return false;
-  const good = await hmac(secret, `${nonce}.${exp}`);
-  if (good.length !== sig.length) return false;
+  const [nonce, exp, ret, sig] = String(state || '').split('.');
+  if (!nonce || !exp || !ret || !sig || nonce !== cookieNonce) return null;
+  if (Number(exp) < now) return null;
+  const good = await hmac(secret, `${nonce}.${exp}.${ret}`);
+  if (good.length !== sig.length) return null;
   let diff = 0;
   for (let i = 0; i < good.length; i++) diff |= good.charCodeAt(i) ^ sig.charCodeAt(i);
-  return diff === 0;
+  if (diff !== 0) return null;
+  return new TextDecoder().decode(Uint8Array.from(atob(ret.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+}
+
+// Only viewer pages on an allowed origin may receive a token.
+export function safeReturn(raw, origins) {
+  try {
+    const u = new URL(raw);
+    if (!origins.includes(u.origin)) return null;
+    u.hash = '';
+    return u.toString();
+  } catch { return null; }
+}
+
+// Claims for Firebase: only active patrons, amount currently entitled per campaign.
+export function patronClaims(summary) {
+  const patreon = {};
+  for (const m of summary.memberships) {
+    if (m.status === 'active_patron' && m.campaignId) patreon[m.campaignId] = Number(m.cents) || 0;
+  }
+  return { patreon, patreon_name: String(summary.user.name || '').slice(0, 60) };
+}
+
+const pemToDer = pem => Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+
+// Firebase custom token, signed with the service account key (RS256).
+export async function customToken(saJson, uid, claims, now) {
+  const sa = typeof saJson === 'string' ? JSON.parse(saJson) : saJson;
+  const key = await crypto.subtle.importKey('pkcs8', pemToDer(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const part = o => b64url(enc.encode(JSON.stringify(o)));
+  const head = part({ alg: 'RS256', typ: 'JWT', kid: sa.private_key_id });
+  const body = part({
+    iss: sa.client_email, sub: sa.client_email,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: now, exp: now + 3600, uid, claims,
+  });
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(sig)}`;
 }
 
 const cookie = (req, name) => {
@@ -102,55 +143,60 @@ export default {
     }
     const now = Math.floor(Date.now() / 1000);
     const redirectUri = `${url.origin}/patreon/callback`;
-    if (!env.PATREON_CLIENT_ID || !env.PATREON_CLIENT_SECRET || !env.STATE_SECRET) {
-      return page('Configurazione', '<h1>Mancano i segreti</h1><p>Imposta PATREON_CLIENT_ID, PATREON_CLIENT_SECRET e STATE_SECRET con <code>wrangler secret put</code>.</p>', 500);
-    }
+    const origins = allowedOrigins(env);
 
     if (url.pathname === '/') {
-      return page('Prova Patreon', '<h1>Prova login Patreon</h1><p>Mostra a quali campagne sei iscritto, come le vede questa app.</p><p><a class="btn" href="/patreon/login">Login with Patreon</a></p>');
+      return page('Team Reports', '<h1>Team Reports</h1><p>Login service for the report viewer.</p>');
+    }
+    if (!env.PATREON_CLIENT_ID || !env.PATREON_CLIENT_SECRET || !env.STATE_SECRET || !env.FIREBASE_SA_KEY) {
+      return page('Configuration', '<h1>Login is not configured yet</h1>', 500);
     }
 
     if (url.pathname === '/patreon/login') {
-      const { nonce, state } = await makeState(env.STATE_SECRET, now);
+      const ret = safeReturn(url.searchParams.get('return'), origins);
+      if (!ret) return page('Error', '<h1>Invalid link</h1>', 400);
+      const { nonce, state } = await makeState(env.STATE_SECRET, now, ret);
       const to = new URL(AUTHORIZE);
       to.search = new URLSearchParams({ response_type: 'code', client_id: env.PATREON_CLIENT_ID, redirect_uri: redirectUri, scope: SCOPES, state }).toString();
       return new Response(null, { status: 302, headers: {
         Location: to.toString(),
         'Set-Cookie': `pa_nonce=${nonce}; Max-Age=${STATE_TTL}; Path=/patreon; HttpOnly; Secure; SameSite=Lax`,
+        'Cache-Control': 'no-store',
       } });
     }
 
     if (url.pathname === '/patreon/callback') {
-      if (url.searchParams.get('error')) return page('Annullato', `<h1>Login annullato</h1><p>${esc(url.searchParams.get('error'))}</p>`, 400);
-      if (!(await checkState(env.STATE_SECRET, url.searchParams.get('state'), cookie(req, 'pa_nonce'), now))) {
-        return page('Errore', '<h1>Login scaduto o non valido</h1><p><a href="/">Riprova</a></p>', 400);
-      }
+      const ret = await checkState(env.STATE_SECRET, url.searchParams.get('state'), cookie(req, 'pa_nonce'), now);
+      if (!ret || !safeReturn(ret, origins)) return page('Error', '<h1>Login expired</h1><p>Go back to the report and try again.</p>', 400);
+      const clear = 'pa_nonce=; Max-Age=0; Path=/patreon; HttpOnly; Secure; SameSite=Lax';
+      const back = frag => new Response(null, { status: 302, headers: { Location: `${ret}#${frag}`, 'Set-Cookie': clear, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+      const fail = msg => back(`err=${encodeURIComponent(msg)}`);
+      if (url.searchParams.get('error')) return fail('Patreon login was cancelled.');
+
       const tok = await fetch(TOKEN, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', client_id: env.PATREON_CLIENT_ID, client_secret: env.PATREON_CLIENT_SECRET, redirect_uri: redirectUri }),
       });
-      if (!tok.ok) return page('Errore', `<h1>Patreon ha rifiutato il codice</h1><p>HTTP ${tok.status}</p>`, 502);
+      if (!tok.ok) return fail('Patreon did not accept the login. Please try again.');
       const { access_token } = await tok.json();
 
       const q = new URL(IDENTITY);
       q.search = new URLSearchParams({
-        include: 'memberships,memberships.campaign,memberships.currently_entitled_tiers',
+        include: 'memberships,memberships.campaign',
         'fields[user]': 'full_name',
         'fields[member]': 'patron_status,currently_entitled_amount_cents',
         'fields[campaign]': 'vanity,url',
-        'fields[tier]': 'title',
       }).toString();
       const idr = await fetch(q, { headers: { Authorization: `Bearer ${access_token}`, 'User-Agent': 'reports-auth' } });
-      const raw = await idr.text();
-      if (!idr.ok) return page('Errore', `<h1>Errore da /identity</h1><p>HTTP ${idr.status}</p><pre>${esc(raw.slice(0, 2000))}</pre>`, 502);
-      const s = summarize(JSON.parse(raw));
-      const rows = s.memberships.map(m => `<tr><td>${esc(m.campaign)} <small>(${esc(m.campaignId)})</small></td><td>${esc(m.status)}</td><td>${m.cents == null ? '' : (m.cents / 100).toFixed(2)}</td><td>${m.tiers.map(t => `${esc(t.title)} <small>(${esc(t.id)})</small>`).join('<br>')}</td></tr>`).join('');
-      return page('Abbonamenti', `<h1>Ciao ${esc(s.user.name)}</h1><p>ID Patreon <code>${esc(s.user.id)}</code>. Iscrizioni viste da questa app: <strong>${s.memberships.length}</strong>.</p>
-<table><tr><th>Campagna</th><th>Stato</th><th>Importo</th><th>Tier</th></tr>${rows || '<tr><td colspan="4">Nessuna</td></tr>'}</table>
-<p>Se compaiono campagne che non appartengono al proprietario dell'app, il piano regge con una sola app.</p>`, 200, { 'Set-Cookie': 'pa_nonce=; Max-Age=0; Path=/patreon; HttpOnly; Secure; SameSite=Lax' });
+      if (!idr.ok) return fail('Could not read your Patreon memberships. Please try again.');
+      const summary = summarize(await idr.json());
+      if (!summary.user.id) return fail('Could not read your Patreon account.');
+
+      const token = await customToken(env.FIREBASE_SA_KEY, `patreon:${summary.user.id}`, patronClaims(summary), now);
+      return back(`ct=${encodeURIComponent(token)}`);
     }
 
-    return page('Non trovato', '<h1>Non trovato</h1>', 404);
+    return page('Not found', '<h1>Not found</h1>', 404);
   },
 };
