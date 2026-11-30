@@ -5,7 +5,7 @@ Da questa cartella, con Java installato (serve agli emulatori Firebase):
 ```sh
 npm install
 npm run test:rules    # regole Firestore (firestore.rules) sull'emulatore
-npm run test:viewer   # view/ nel browser contro gli emulatori, con un report vero
+npm run test:viewer   # view/ e il pulsante Publish del builder nel browser, contro gli emulatori
 ```
 
 `test:viewer` usa Playwright e scarica l'SDK Firebase da gstatic. Senza rete verso gstatic,

@@ -114,6 +114,10 @@ pre.src{white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Me
 .dlg[hidden]{display:none}
 .dlgbox{background:var(--panel);color:var(--ink);border-radius:14px;padding:18px;width:min(460px,100%);display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .dlgbox .tb{border-radius:8px;min-height:40px;padding:0 14px;border:1px solid var(--red);background:var(--red);color:#fff;cursor:pointer}
+.pubf{display:grid;gap:8px;font-size:14px}.pubf input[type=text],.pubf select,.pubf textarea{border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;background:var(--panel);color:var(--ink);width:100%;box-sizing:border-box}
+.pubf fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}.pubf legend{font-weight:600;margin-bottom:4px}.pubf label.opt{display:flex;gap:8px;align-items:center}
+.pubf[hidden],.pubf select[hidden]{display:none}#pbase{word-break:break-all}
+.dlgbox .tb.sec{background:transparent;color:var(--red)}.publink{display:flex;gap:8px;align-items:center;word-break:break-all;font-size:14px}
 .erow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
@@ -182,6 +186,7 @@ details.sec .body{padding-top:16px}
 <span class="status" id="status">Loading…</span>
 <span class="who" id="who" hidden></span>
 <button class="tb" id="bshare" hidden>Share</button>
+<button class="tb" id="bpub" hidden>Publish</button>
 <button class="tb" id="blogin" hidden>Sign in with Google</button>
 <button class="tb" id="blogout" hidden>Sign out</button>
 <button class="tb" id="bmd">Plain .md</button>
@@ -201,6 +206,31 @@ details.sec .body{padding-top:16px}
 <p class="hint">People you add can open and edit this report after signing in with Google using that email. Only you can delete it or change who has access.</p>
 <div id="dlgl"></div>
 <div class="row" style="flex-wrap:nowrap"><input type="text" id="dlge" placeholder="friend@gmail.com" aria-label="Email to invite"><button class="tb pri" id="dlga">Add</button></div>
+</div></div>
+<div class="dlg" id="pdlg" hidden><div class="dlgbox" role="dialog" aria-modal="true" aria-labelledby="pdlgt">
+<div class="ch"><b id="pdlgt">Publish this report</b><button class="ib" id="pdlgx" aria-label="Close">✕</button></div>
+<p class="hint">Puts the web page online at a link. Publish again after editing to update it.</p>
+<div class="pubf">
+<label for="pslug">Link</label>
+<input type="text" id="pslug" maxlength="60" spellcheck="false" autocomplete="off">
+<span class="hint" id="pbase"></span>
+<fieldset><legend>Who can read it</legend>
+<label class="opt"><input type="radio" name="pacc" value="public"> Anyone with the link</label>
+<label class="opt"><input type="radio" name="pacc" value="patreon"> Patrons of a Patreon campaign</label>
+<label class="opt"><input type="radio" name="pacc" value="emails"> Only people I invite (Google sign-in)</label>
+</fieldset>
+<div id="ppat" class="pubf" hidden>
+<div class="row"><button class="tb sec" id="ppc">Connect Patreon</button><span class="hint" id="ppcs">Log in with the creator's Patreon account to list its tiers.</span></div>
+<select id="pcamp" aria-label="Campaign" hidden></select>
+<select id="ptier" aria-label="Minimum tier" hidden></select>
+</div>
+<div id="pem" class="pubf" hidden>
+<textarea id="pemails" rows="4" placeholder="friend@gmail.com, one per line" aria-label="Invited readers"></textarea>
+<span class="hint">They sign in with Google using these emails. Nobody else can open it.</span>
+</div>
+</div>
+<div class="row"><button class="tb" id="pgo">Publish</button><button class="tb sec" id="punpub" hidden>Unpublish</button></div>
+<div id="pres"></div>
 </div></div>
 <div class="sheet" id="sheet" hidden><div class="sheetbox" role="menu" id="sheetbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
@@ -713,14 +743,15 @@ function applyMerged(obj){R=obj;const sc=$('ed').scrollTop;refocus(renderEditor)
 /* ---------- cloud (Firebase, only outside Claude) ---------- */
 let fb=null,me=null,CLOUD={},BASE={},unsubs=[],cloudReady=false,pending=new Set();
 const FBV='10.12.2';
-function shareBtn(){const c=CLOUD[RID];$('bshare').hidden=!(fb&&me&&(!c||c.owner===me.uid));}
+function shareBtn(){const c=CLOUD[RID];$('bshare').hidden=$('bpub').hidden=!(fb&&me&&(!c||c.owner===me.uid));}
 async function initCloud(){
  if(window.claude||!window.FIREBASE_CONFIG||!window.FIREBASE_CONFIG.apiKey)return;
  try{const u=`https://www.gstatic.com/firebasejs/${FBV}/`;
   const [app,auth,fs]=await Promise.all([import(u+'firebase-app.js'),import(u+'firebase-auth.js'),import(u+'firebase-firestore.js')]);
   const a=app.initializeApp(window.FIREBASE_CONFIG);fb={auth:auth.getAuth(a),A:auth,db:fs.getFirestore(a),F:fs};
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).has('emu')){auth.connectAuthEmulator(fb.auth,'http://127.0.0.1:9099',{disableWarnings:true});fs.connectFirestoreEmulator(fb.db,'127.0.0.1',8080);window.__trbfb=fb}
   $('blogin').hidden=false;setStatus('Saved in this browser · sign in to save online');
-  auth.onAuthStateChanged(fb.auth,u=>{me=u;onAuth()});
+  auth.onAuthStateChanged(fb.auth,u=>{me=u&&u.email?u:null;onAuth()});
  }catch(e){console.warn('Cloud unavailable',e);setStatus('Saved in this browser (online saving unavailable)')}}
 $('blogin').addEventListener('click',async()=>{try{await fb.A.signInWithPopup(fb.auth,new fb.A.GoogleAuthProvider())}catch(e){if(e&&e.code!=='auth/popup-closed-by-user')toast('Sign-in failed: '+(e.code||'error'))}});
 $('blogout').addEventListener('click',()=>{if(dirty)save();fb.A.signOut(fb.auth)});
@@ -735,7 +766,7 @@ function onAuth(){
  const handle=snap=>{let reopen=false;
   snap.docChanges().forEach(ch=>{const id=ch.doc.id,d=ch.doc.data();
    if(ch.type==='removed'){if(CLOUD[id]&&CLOUD[id].owner!==me.uid){delete CLOUD[id];delete REPORTS[id];if(id===RID)reopen=true}return}
-   CLOUD[id]={owner:d.owner,ownerEmail:d.ownerEmail,editors:d.editors||[]};
+   CLOUD[id]={owner:d.owner,ownerEmail:d.ownerEmail,editors:d.editors||[],pub:d.pub||null};
    const prev=BASE[id];if(prev===d.json)return;BASE[id]=d.json;
    const loc=REPORTS[id];if(!loc){REPORTS[id]={title:d.title,json:d.json,updated:d.updated};return}
    const locJson=id===RID?JSON.stringify(R):loc.json;if(locJson===d.json)return;
@@ -747,7 +778,7 @@ function onAuth(){
    if(mj!==d.json){if(id===RID){dirty=true;clearTimeout(saveT);saveT=setTimeout(save,800)}else cloudSave(id,REPORTS[id])}});
   persistLocal();
   if(reopen){if(!REPORTS[RID])RID=Object.keys(REPORTS)[0];const v=vEdit,sc=$('ed').scrollTop;openR(RID);vEdit=v;refocus(renderEditor);$('ed').scrollTop=sc}else fillSelect();
-  if(++first===2&&!cloudReady){cloudReady=true;uploadLocal();setStatus('Saved online')}};
+  if(++first===2&&!cloudReady){cloudReady=true;uploadLocal();setStatus('Saved online');resumePublish()}};
  const err=e=>{console.warn(e);setStatus('Online sync error: '+(e.code||'error'))};
  unsubs.push(onSnapshot(query(col,where('owner','==',me.uid)),handle,err));
  unsubs.push(onSnapshot(query(col,where('editors','array-contains',mail)),handle,err));
@@ -782,8 +813,108 @@ const addEditor=()=>{const v=$('dlge').value.trim().toLowerCase();if(!/^[^@\s]+@
 $('dlga').addEventListener('click',addEditor);$('dlge').addEventListener('keydown',e=>{if(e.key==='Enter')addEditor()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').hidden=true});
 
+/* ---------- publish: view/?r=<slug>, read by the viewer ---------- */
+// published/{slug} holds the card (title, who can read), published/{slug}/content/{n} the page
+// and its images in chunks, published/{slug}/private/acl the invited emails. Firestore rules
+// decide who reads the content. Publish settings are kept on the draft as `pub`.
+const AUTH_URL=(window.REPORTS_AUTH_URL||'https://reports-auth.teamreports.workers.dev').replace(/\/+$/,'');
+const PCHUNK=700000,PMAX=40,SLUG_RE=/^[a-z0-9][a-z0-9-]{0,59}$/,MAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const here=()=>location.origin+location.pathname;
+const viewUrl=s=>new URL('view/?r='+s,here()).href;
+const ss={get:k=>{try{return sessionStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(_){}}};
+let PC=null;try{PC=JSON.parse(ss.get('trb-pc')||'null')}catch(_){}
+// Back from "Connect Patreon": the login Worker hands over the creator's campaigns and tiers.
+{const h=location.hash,m=/(?:^#|&)pc=([^&]+)/.exec(h),e=/(?:^#|&)pcerr=([^&]+)/.exec(h);
+ if(m){try{PC=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));ss.set('trb-pc',JSON.stringify(PC))}catch(_){PC=null}}
+ if(e)ss.set('trb-pcerr',decodeURIComponent(e[1]));
+ if(m||e)history.replaceState(null,'',here()+location.search)}
+const showBase=()=>$('pbase').textContent=viewUrl($('pslug').value||'…');
+const pacc=()=>(document.querySelector('input[name=pacc]:checked')||{}).value||'';
+const money=c=>'$'+(c/100).toFixed(2);
+function fillTiers(sel){const camp=PC&&PC.find(x=>x.id===$('pcamp').value);
+ $('ptier').innerHTML='<option value="">Any paying patron</option>'+(camp?camp.tiers.map(t=>`<option value="${esc(t.id)}">${esc(t.title)} (${money(t.cents)}) or higher</option>`).join(''):'');
+ if(sel!==undefined&&camp&&camp.tiers.some(t=>t.id===sel))$('ptier').value=sel}
+function fillCampaigns(pub){const has=!!(PC&&PC.length);$('pcamp').hidden=$('ptier').hidden=!has;
+ $('ppc').textContent=has?'Reconnect Patreon':'Connect Patreon';
+ const err=ss.get('trb-pcerr');ss.set('trb-pcerr',null);
+ $('ppcs').textContent=err||(has?'':"Log in with the creator's Patreon account to list its tiers.");
+ if(!has)return;$('pcamp').innerHTML=PC.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+ if(pub&&PC.some(c=>c.id===pub.campaignId))$('pcamp').value=pub.campaignId;fillTiers(pub&&pub.tierId)}
+function showAcc(){const a=pacc();$('ppat').hidden=a!=='patreon';$('pem').hidden=a!=='emails'}
+function showResult(pub){$('punpub').hidden=!pub;$('pgo').textContent=pub?'Update':'Publish';
+ $('pres').innerHTML=pub?`<div class="publink"><a href="${esc(viewUrl(pub.slug))}" target="_blank" rel="noopener">${esc(viewUrl(pub.slug))}</a><button class="ib" id="pcopy">Copy</button></div>`:'';
+ if(pub)$('pcopy').onclick=async()=>{try{await navigator.clipboard.writeText(viewUrl(pub.slug));toast('Link copied')}catch(_){toast('Copy blocked by the browser')}}}
+async function openPublish(form){
+ if(!fb||!me)return;if(dirty)save();if(!CLOUD[RID])cloudSave(RID,REPORTS[RID]);
+ const pub=(CLOUD[RID]&&CLOUD[RID].pub)||null,f=form||{};
+ $('pslug').value=f.slug||(pub&&pub.slug)||slug();showBase();
+ const acc=f.access||(pub&&pub.access)||'public';document.querySelectorAll('input[name=pacc]').forEach(r=>r.checked=r.value===acc);
+ fillCampaigns(f.campaignId?f:pub);$('pemails').value=f.emails||'';showAcc();showResult(pub);$('pdlg').hidden=false;
+ if(!f.emails&&pub&&pub.access==='emails'){try{const a=await fb.F.getDoc(fb.F.doc(fb.db,'published',pub.slug,'private','acl'));if(a.exists()&&!$('pemails').value)$('pemails').value=(a.data().readers||[]).join('\n')}catch(e){console.warn(e)}}}
+function formState(){return {slug:$('pslug').value.trim().toLowerCase(),access:pacc(),campaignId:$('pcamp').value,tierId:$('ptier').value,emails:$('pemails').value}}
+function resumePublish(){const id=ss.get('trb-pub');if(!id)return;ss.set('trb-pub',null);if(id!==RID||!REPORTS[id])return;
+ let f={};try{f=JSON.parse(ss.get('trb-pubform')||'{}')}catch(_){}ss.set('trb-pubform',null);openPublish(f)}
+const blobUrl=b=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(b)});
+async function removePublished(s,chunks){const {doc,deleteDoc}=fb.F;
+ for(let i=0;i<chunks;i++)await deleteDoc(doc(fb.db,'published',s,'content',String(i)));
+ await deleteDoc(doc(fb.db,'published',s,'private','acl')).catch(()=>{});await deleteDoc(doc(fb.db,'published',s))}
+async function setPub(pub){const c=CLOUD[RID];await fb.F.setDoc(fb.F.doc(fb.db,'reports',RID),{pub},{merge:true});if(c)c.pub=pub}
+async function publishNow(){
+ const f=formState(),s=f.slug,access=f.access;
+ if(!SLUG_RE.test(s)){toast('Link: lowercase letters, numbers and dashes only');return}
+ if(!access){toast('Choose who can read it');return}
+ let camp=null,tier=null,readers=[];
+ if(access==='patreon'){camp=PC&&PC.find(x=>x.id===f.campaignId);if(!camp){toast('Connect Patreon and choose a campaign');return}tier=camp.tiers.find(t=>t.id===f.tierId)||null}
+ if(access==='emails'){readers=[...new Set(f.emails.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
+  const bad=readers.find(x=>!MAIL_RE.test(x));if(bad){toast('Not an email: '+bad);return}
+  if(!readers.length){toast('Add at least one email');return}if(readers.length>500){toast('At most 500 readers');return}}
+ if(dirty)save();await saving;
+ const b=$('pgo'),lbl=b.textContent;b.disabled=true;b.textContent='Publishing…';
+ try{
+  const {doc,setDoc,getDoc,deleteDoc}=fb.F,cref=doc(fb.db,'published',s);
+  const html=pageHtml(),images={};
+  for(const p of [...NEED])images[p]=await blobUrl(await compose(p));
+  const json=JSON.stringify({v:1,html,images}),chunks=[];for(let i=0;i<json.length;i+=PCHUNK)chunks.push(json.slice(i,i+PCHUNK));
+  if(chunks.length>PMAX){toast('Report too large to publish');return}
+  const prev=await getDoc(cref);
+  if(prev.exists()&&prev.data().owner!==me.uid){toast('That link is taken: choose another');return}
+  const old=prev.exists()?prev.data():null;
+  const card={owner:me.uid,ownerName:String(me.displayName||'').slice(0,80),title:String(R.title||'Team report').slice(0,200),subtitle:String(R.meta||'').slice(0,300),access,
+   campaignId:camp?camp.id:null,campaignName:camp?camp.name:null,tierName:tier?tier.title:null,minCents:tier?tier.cents:(camp?1:0),chunks:chunks.length,updatedAt:Date.now()};
+  const acl=doc(fb.db,'published',s,'private','acl');
+  // Same audience as before: swap the content first, then the card. A new or changed audience
+  // goes in the card first, so the new content is never readable under the old rules.
+  const sameAudience=old&&old.access===access&&old.campaignId===card.campaignId&&old.minCents===card.minCents;
+  if(!sameAudience){await setDoc(cref,card);if(access==='emails')await setDoc(acl,{readers})}
+  else if(access==='emails')await setDoc(acl,{readers});
+  for(let i=0;i<chunks.length;i++)await setDoc(doc(fb.db,'published',s,'content',String(i)),{data:chunks[i]});
+  if(sameAudience)await setDoc(cref,card);
+  for(let i=chunks.length;i<(old?old.chunks:0);i++)await deleteDoc(doc(fb.db,'published',s,'content',String(i)));
+  if(access!=='emails'&&old&&old.access==='emails')await deleteDoc(acl).catch(()=>{});
+  const was=CLOUD[RID]&&CLOUD[RID].pub;
+  if(was&&was.slug&&was.slug!==s){try{const o=await getDoc(doc(fb.db,'published',was.slug));if(o.exists()&&o.data().owner===me.uid)await removePublished(was.slug,o.data().chunks||0)}catch(e){console.warn(e)}}
+  const pub={slug:s,access,campaignId:card.campaignId,campaignName:card.campaignName,tierId:tier?tier.id:null,tierName:card.tierName,minCents:card.minCents,at:card.updatedAt};
+  await setPub(pub);showResult(pub);toast(old?'Published version updated':'Published')
+ }catch(e){console.warn(e);toast('Publishing failed ('+(e.code||e.message||'error')+')')}
+ finally{b.disabled=false;if(b.textContent==='Publishing…')b.textContent=lbl}}
+$('bpub').addEventListener('click',()=>openPublish());
+$('pdlgx').addEventListener('click',()=>$('pdlg').hidden=true);
+$('pdlg').addEventListener('click',e=>{if(e.target.id==='pdlg')$('pdlg').hidden=true});
+document.querySelectorAll('input[name=pacc]').forEach(r=>r.addEventListener('change',showAcc));
+$('pcamp').addEventListener('change',()=>fillTiers());
+$('pslug').addEventListener('input',e=>{const v=e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g,'-');if(v!==e.target.value)e.target.value=v;showBase()});
+$('ppc').addEventListener('click',()=>{if(dirty)save();ss.set('trb-pub',RID);ss.set('trb-pubform',JSON.stringify(formState()));
+ location.href=`${AUTH_URL}/patreon/campaigns?return=${encodeURIComponent(here())}`});
+$('pgo').addEventListener('click',publishNow);
+$('punpub').addEventListener('click',async e=>{const b=e.currentTarget,pub=CLOUD[RID]&&CLOUD[RID].pub;if(!pub)return;
+ if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Click again to unpublish';setTimeout(()=>{delete b.dataset.armed;b.textContent='Unpublish'},4000);return}
+ delete b.dataset.armed;b.textContent='Unpublish';
+ try{const c=await fb.F.getDoc(fb.F.doc(fb.db,'published',pub.slug));if(c.exists())await removePublished(pub.slug,c.data().chunks||0);await setPub(null);showResult(null);toast('Unpublished: the link no longer works')}
+ catch(err){console.warn(err);toast('Could not unpublish ('+(err.code||'error')+')')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('pdlg').hidden=true});
+
 /* ---------- mobile menu ---------- */
-const SHEET=[['bnew','New report'],['bimp','Import .md / .zip'],['bshare','Share'],['bzip','Download for GitHub (.zip)','pri'],['bmd','Download plain .md'],['blogin','Sign in with Google','pri'],['blogout','Sign out'],['bdel','','del']];
+const SHEET=[['bnew','New report'],['bimp','Import .md / .zip'],['bshare','Share'],['bpub','Publish'],['bzip','Download for GitHub (.zip)','pri'],['bmd','Download plain .md'],['blogin','Sign in with Google','pri'],['blogout','Sign out'],['bdel','','del']];
 function renderSheet(){$('sheetbox').innerHTML=(me?`<div class="sh">Signed in as ${esc(me.email)}</div>`:'')+`<div class="sh">${esc($('status').textContent)}</div>`+
  SHEET.filter(([id])=>!$(id).hidden).map(([id,l,c])=>`<button data-proxy="${id}" class="${c||''}">${id==='bdel'?($('bdel').dataset.armed?'Tap again to delete':'Delete report'):l}</button>`).join('')+`<button data-proxy="close">Close</button>`}
 $('bmenu').addEventListener('click',()=>{renderSheet();$('sheet').hidden=false});

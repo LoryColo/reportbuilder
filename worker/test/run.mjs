@@ -1,7 +1,7 @@
 // Tests the Worker in Node with a simulated Patreon. Run: node test/run.mjs
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
-import worker, { summarize, safeReturn, patronClaims, customToken, framePage } from '../src/index.js';
+import worker, { summarize, safeReturn, patronClaims, customToken, framePage, campaignList } from '../src/index.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const sa = { client_email: 'reports-auth@p.iam.gserviceaccount.com', private_key_id: 'kid1', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
@@ -17,7 +17,16 @@ const identity = {
     { id: 't5', type: 'tier', attributes: { title: 'Gold' } },
   ],
 };
-let seen = [], tokenOk = true;
+const campaigns = {
+  data: [{ id: 'c9', type: 'campaign', attributes: { vanity: 'NeilVGC' }, relationships: { tiers: { data: [{ id: 't10', type: 'tier' }, { id: 't5', type: 'tier' }, { id: 'tx', type: 'tier' }, { id: 'tf', type: 'tier' }] } } }],
+  included: [
+    { id: 't10', type: 'tier', attributes: { title: 'Gold', amount_cents: 1000, published: true } },
+    { id: 't5', type: 'tier', attributes: { title: 'Silver', amount_cents: 500, published: true } },
+    { id: 'tx', type: 'tier', attributes: { title: 'Old', amount_cents: 300, published: false } },
+    { id: 'tf', type: 'tier', attributes: { title: 'Free', amount_cents: 0, published: true } },
+  ],
+};
+let seen = [], tokenOk = true, campaignData = campaigns;
 globalThis.fetch = async (u, init = {}) => {
   const s = String(u); seen.push(s);
   if (s === 'https://www.patreon.com/api/oauth2/token') {
@@ -30,6 +39,10 @@ globalThis.fetch = async (u, init = {}) => {
     assert.equal(init.headers.Authorization, 'Bearer at');
     assert.match(s, /include=memberships%2Cmemberships.campaign/);
     return new Response(JSON.stringify(identity), { status: 200 });
+  }
+  if (s.startsWith('https://www.patreon.com/api/oauth2/v2/campaigns?')) {
+    assert.match(s, /include=tiers/);
+    return new Response(JSON.stringify(campaignData), { status: 200 });
   }
   throw new Error('unexpected fetch ' + s);
 };
@@ -85,8 +98,11 @@ assert.equal((await call(`/patreon/callback?code=abc&state=${state}`)).status, 4
 assert.equal((await call(`/patreon/callback?code=abc&state=${state}`, { Cookie: 'pa_nonce=other' })).status, 400);
 assert.equal((await call(`/patreon/callback?code=abc&state=${state.slice(0, -2)}xx`, { Cookie: `pa_nonce=${nonce}` })).status, 400);
 { // swap in another return url, keep the signature
-  const [a, b, , d] = state.split('.');
-  const forged = [a, b, Buffer.from('https://lorycolo.github.io/other/').toString('base64url'), d].join('.');
+  const [a, b, , m, d] = state.split('.');
+  const forged = [a, b, Buffer.from('https://lorycolo.github.io/other/').toString('base64url'), m, d].join('.');
+  assert.equal((await call(`/patreon/callback?code=abc&state=${forged}`, { Cookie: `pa_nonce=${nonce}` })).status, 400);
+  const forgedMode = [a, b, state.split('.')[2], 'c', d].join('.');
+  assert.equal((await call(`/patreon/callback?code=abc&state=${forgedMode}`, { Cookie: `pa_nonce=${nonce}` })).status, 400);
   assert.equal((await call(`/patreon/callback?code=abc&state=${forged}`, { Cookie: `pa_nonce=${nonce}` })).status, 400);
 }
 assert.equal(seen.length, 0);
@@ -109,6 +125,25 @@ tokenOk = false;
 assert.match((await call(`/patreon/callback?code=abc&state=${state}`, { Cookie: `pa_nonce=${nonce}` })).headers.get('Location'), /#err=Patreon%20did%20not%20accept/);
 tokenOk = true;
 ok('errors return to the viewer');
+
+// creator login for the builder: campaigns and published paid tiers, cheapest first
+assert.deepEqual(campaignList(campaigns), [{ id: 'c9', name: 'NeilVGC', tiers: [{ id: 't5', title: 'Silver', cents: 500 }, { id: 't10', title: 'Gold', cents: 1000 }] }]);
+{
+  const BUILDER = 'https://lorycolo.github.io/reportbuilder/';
+  assert.equal((await call('/patreon/campaigns?return=' + encodeURIComponent('https://evil.example/'))).status, 400);
+  const r = await call('/patreon/campaigns?return=' + encodeURIComponent(BUILDER));
+  const l = new URL(r.headers.get('Location'));
+  assert.equal(l.searchParams.get('scope'), 'identity campaigns');
+  const st = l.searchParams.get('state'), nc = /pa_nonce=([^;]+)/.exec(r.headers.get('Set-Cookie'))[1];
+  const r2 = await call(`/patreon/callback?code=abc&state=${st}`, { Cookie: `pa_nonce=${nc}` });
+  const to = r2.headers.get('Location');
+  assert.ok(to.startsWith(BUILDER + '#pc='), to);
+  assert.deepEqual(JSON.parse(Buffer.from(to.split('#pc=')[1], 'base64url').toString()), campaignList(campaigns));
+  campaignData = { data: [] };
+  assert.match((await call(`/patreon/callback?code=abc&state=${st}`, { Cookie: `pa_nonce=${nc}` })).headers.get('Location'), /#pcerr=This%20Patreon%20account%20has%20no%20campaign/);
+  campaignData = campaigns;
+}
+ok('creator login returns campaigns and tiers to the builder');
 
 // /frame: embeddable only by allowed origins, accepts content only from them
 {

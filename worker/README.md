@@ -6,6 +6,7 @@ Worker Cloudflare che fa il login con Patreon per i report riservati ai patron. 
 
 - `/patreon/login?return=<url del report>`: avvia il login. `return` deve stare su un'origine in `ALLOWED_ORIGINS`.
 - `/patreon/callback`: ritorno da Patreon, rimanda a `<url del report>#ct=<token>` oppure `#err=<messaggio>`.
+- `/patreon/campaigns?return=<url del builder>`: login del creator dal pulsante "Connect Patreon" del builder (scope `campaigns`). Rimanda a `<url>#pc=<campagne e tier in JSON base64url>` oppure `#pcerr=<messaggio>`.
 - `/frame`: cornice in cui il visualizzatore mostra i report (vedi sotto).
 
 ## Pubblicazione (dal PC, PowerShell, nella cartella `worker`)

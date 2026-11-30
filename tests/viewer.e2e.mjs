@@ -1,4 +1,4 @@
-// End-to-end test of view/ against the Firebase emulators and a local stand-in for the
+// End-to-end test of view/ and of publishing from the builder, against the Firebase emulators and a local stand-in for the
 // Worker's /frame. Run from tests/:
 //   npx firebase emulators:exec --only firestore,auth --project reportbuilder-b6498 "node viewer.e2e.mjs <report.zip>"
 // The zip is one exported with "Download for GitHub (.zip)".
@@ -152,6 +152,105 @@ await check('unknown or malformed link', async page => {
   await page.goto('http://localhost:8811/view/?r=Bad_Slug&emu=1');
   await page.getByText('Report not found').waitFor();
 });
+
+// --- publishing from the builder ---
+const get = async docPath => { const r = await fetch(`${FS}/${docPath}`, { headers: { Authorization: 'Bearer owner' } }); return r.ok ? (await r.json()).fields : null; };
+async function builder(page, hash = '') {
+  await page.goto(`http://localhost:8811/?emu=1${hash}`);
+  await page.waitForFunction(() => window.__trbfb, null, { timeout: 20000 });
+  if (!(await page.evaluate(() => !!window.__trbfb.auth.currentUser))) {
+    await page.evaluate(() => { const fb = window.__trbfb; return fb.A.signInWithCredential(fb.auth, fb.A.GoogleAuthProvider.credential(JSON.stringify({ sub: 'alice', email: 'alice@example.com', email_verified: true, name: 'Alice' }))); });
+  }
+  await page.locator('#bpub').waitFor();
+  await page.waitForFunction(() => document.getElementById('status').textContent === 'Saved online', null, { timeout: 20000 });
+}
+const CAMPAIGNS = Buffer.from(JSON.stringify([{ id: 'c9', name: 'NeilVGC', tiers: [{ id: 't5', title: 'Silver', cents: 500 }, { id: 't10', title: 'Gold', cents: 1000 }] }])).toString('base64url');
+
+{
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  if (process.env.FIREBASE_SHIM) await ctx.route('https://www.gstatic.com/firebasejs/**', r => r.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(process.env.FIREBASE_SHIM, path.basename(new URL(r.request().url()).pathname))) }));
+  await ctx.addInitScript(() => { window.REPORTS_AUTH_URL = 'http://127.0.0.1:8812'; });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', e => errors.push(String(e)));
+  const step = async (name, fn) => { try { await fn(); passed++; console.log(`ok - ${name}`); } catch (e) { console.log('  toast:', await page.locator('#toast').innerText().catch(() => '')); throw e; } };
+
+  await step('builder publishes a public report that the viewer opens', async () => {
+    await builder(page);
+    await page.click('#bpub');
+    await page.fill('#pslug', 'e2e-public');
+    await page.check('input[name=pacc][value=public]');
+    await page.click('#pgo');
+    await page.locator('#pres a').waitFor({ timeout: 30000 });
+    assert.equal(await page.locator('#pres a').innerText(), 'http://localhost:8811/view/?r=e2e-public');
+    const card = await get('published/e2e-public');
+    assert.equal(card.access.stringValue, 'public');
+    assert.equal(card.owner.stringValue, await page.evaluate(() => window.__trbfb.auth.currentUser.uid));
+    await page.screenshot({ path: `${OUT}/builder-publish.png` });
+    const v = await ctx.newPage();
+    await v.goto(url('e2e-public'));
+    await inFrame(v).locator('h1').first().waitFor({ timeout: 20000 });
+    assert.ok(await inFrame(v).locator('img[src^="data:image"]').count() > 3, 'images published with the page');
+    await v.close();
+  });
+
+  await step('Connect Patreon round trip keeps the form, then publishes for a tier under a new link', async () => {
+    await page.fill('#pslug', 'e2e-patrons');
+    await page.check('input[name=pacc][value=patreon]');
+    await page.click('#ppc');
+    await page.waitForURL(/127\.0\.0\.1:8812\/patreon\/campaigns\?return=/);
+    assert.equal(new URL(page.url()).searchParams.get('return'), 'http://localhost:8811/');
+    await builder(page, '#pc=' + CAMPAIGNS);
+    await page.locator('#pdlg:not([hidden])').waitFor();
+    assert.equal(await page.inputValue('#pslug'), 'e2e-patrons');
+    assert.ok(await page.isChecked('input[name=pacc][value=patreon]'));
+    assert.equal(await page.evaluate(() => location.hash), '');
+    await page.selectOption('#ptier', 't5');
+    await page.screenshot({ path: `${OUT}/builder-publish-patreon.png` });
+    await page.click('#pgo');
+    await page.waitForFunction(() => document.querySelector('#pres a')?.textContent.endsWith('e2e-patrons'), null, { timeout: 30000 });
+    const card = await get('published/e2e-patrons');
+    assert.equal(card.access.stringValue, 'patreon');
+    assert.equal(card.campaignId.stringValue, 'c9');
+    assert.equal(card.tierName.stringValue, 'Silver');
+    assert.equal(card.minCents.integerValue, '500');
+    assert.equal(await get('published/e2e-public'), null, 'old link removed');
+    const v = await ctx.newPage();
+    await v.goto(url('e2e-patrons', '#ct=' + customToken('patreon:8', { patreon: { c9: 300 }, patreon_name: 'Low' })));
+    await v.getByText('is not an active patron').waitFor();
+    await v.close();
+    const ctx2 = await browser.newContext();
+    if (process.env.FIREBASE_SHIM) await ctx2.route('https://www.gstatic.com/firebasejs/**', r => r.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(process.env.FIREBASE_SHIM, path.basename(new URL(r.request().url()).pathname))) }));
+    await ctx2.addInitScript(() => { window.REPORTS_AUTH_URL = 'http://127.0.0.1:8812'; });
+    const w = await ctx2.newPage();
+    await w.goto(url('e2e-patrons', '#ct=' + customToken('patreon:9', { patreon: { c9: 500 }, patreon_name: 'Silver Patron' })));
+    await inFrame(w).locator('canvas').first().waitFor({ state: 'attached', timeout: 20000 });
+    await ctx2.close();
+  });
+
+  await step('invite-only publishing writes the reader list, unpublish removes everything', async () => {
+    // A Patreon login in the viewer (same site) must not replace the author's Google login.
+    assert.equal(await page.evaluate(() => window.__trbfb.auth.currentUser.email), 'alice@example.com');
+    await page.check('input[name=pacc][value=emails]');
+    await page.fill('#pemails', 'Bob@Example.com\nnot-an-email');
+    await page.click('#pgo');
+    await page.getByText('Not an email: not-an-email').waitFor();
+    await page.fill('#pemails', 'Bob@Example.com, carol@example.com');
+    await page.click('#pgo');
+    await page.waitForFunction(() => document.getElementById('toast').textContent.includes('updated'), null, { timeout: 30000 });
+    const acl = await get('published/e2e-patrons/private/acl');
+    assert.deepEqual(acl.readers.arrayValue.values.map(x => x.stringValue), ['bob@example.com', 'carol@example.com']);
+    assert.equal((await get('published/e2e-patrons')).access.stringValue, 'emails');
+    await page.click('#punpub');
+    await page.click('#punpub');
+    await page.getByText('Unpublished').waitFor();
+    assert.equal(await get('published/e2e-patrons'), null);
+    assert.equal(await get('published/e2e-patrons/content/0'), null);
+    assert.equal(await get('published/e2e-patrons/private/acl'), null);
+    assert.equal(await page.locator('#pres a').count(), 0);
+  });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}
 
 await browser.close(); site.close(); frame.close();
 console.log(`\n${passed} passed`);

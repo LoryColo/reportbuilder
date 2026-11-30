@@ -19,7 +19,9 @@ async function main() {
 
   const u = `https://www.gstatic.com/firebasejs/${FBV}/`;
   const [{ initializeApp }, A, F] = await Promise.all([import(u + 'firebase-app.js'), import(u + 'firebase-auth.js'), import(u + 'firebase-firestore.js')]);
-  const app = initializeApp(window.FIREBASE_CONFIG);
+  // Own app name, so its sign-in is stored apart from the builder's on the same site:
+  // a Patreon login here never replaces the author's Google login there.
+  const app = initializeApp(window.FIREBASE_CONFIG, 'viewer');
   const auth = A.getAuth(app), db = F.getFirestore(app);
   if (EMU) { A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 

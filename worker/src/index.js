@@ -3,13 +3,16 @@
 //   /patreon/callback                    -> reads the patron's active memberships, signs a Firebase
 //                                           custom token {patreon: {campaignId: cents}} and sends the
 //                                           browser back to <viewer url>#ct=<token>
+//   /patreon/campaigns?return=<builder>  -> creator login for the builder: sends back the creator's
+//                                           campaigns and tiers as <builder>#pc=<base64url JSON>
 //   /frame                               -> isolated frame the viewer renders reports into
 // Stores nothing. Secrets: PATREON_CLIENT_ID, PATREON_CLIENT_SECRET, STATE_SECRET, FIREBASE_SA_KEY.
 
 const AUTHORIZE = 'https://www.patreon.com/oauth2/authorize';
 const TOKEN = 'https://www.patreon.com/api/oauth2/token';
 const IDENTITY = 'https://www.patreon.com/api/oauth2/v2/identity';
-const SCOPES = 'identity identity.memberships';
+const SCOPES = { p: 'identity identity.memberships', c: 'identity campaigns' };
+const CAMPAIGNS = 'https://www.patreon.com/api/oauth2/v2/campaigns';
 const STATE_TTL = 600; // secondi
 
 const enc = new TextEncoder();
@@ -21,24 +24,25 @@ async function hmac(secret, data) {
   return b64url(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
 
-// state = <nonce>.<expiry>.<return url, base64url>.<signature>
-async function makeState(secret, now, ret) {
+// state = <nonce>.<expiry>.<return url, base64url>.<mode>.<signature>
+// mode p: patron login for the viewer; mode c: creator login for the builder.
+async function makeState(secret, now, ret, mode = 'p') {
   const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
-  const body = `${nonce}.${now + STATE_TTL}.${b64url(enc.encode(ret))}`;
+  const body = `${nonce}.${now + STATE_TTL}.${b64url(enc.encode(ret))}.${mode}`;
   return { nonce, state: `${body}.${await hmac(secret, body)}` };
 }
 
-// Returns the return url when the state is valid, else null.
+// Returns { ret, mode } when the state is valid, else null.
 async function checkState(secret, state, cookieNonce, now) {
-  const [nonce, exp, ret, sig] = String(state || '').split('.');
-  if (!nonce || !exp || !ret || !sig || nonce !== cookieNonce) return null;
+  const [nonce, exp, ret, mode, sig] = String(state || '').split('.');
+  if (!nonce || !exp || !ret || !SCOPES[mode] || !sig || nonce !== cookieNonce) return null;
   if (Number(exp) < now) return null;
-  const good = await hmac(secret, `${nonce}.${exp}.${ret}`);
+  const good = await hmac(secret, `${nonce}.${exp}.${ret}.${mode}`);
   if (good.length !== sig.length) return null;
   let diff = 0;
   for (let i = 0; i < good.length; i++) diff |= good.charCodeAt(i) ^ sig.charCodeAt(i);
   if (diff !== 0) return null;
-  return new TextDecoder().decode(Uint8Array.from(atob(ret.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+  return { ret: new TextDecoder().decode(Uint8Array.from(atob(ret.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))), mode };
 }
 
 // Only viewer pages on an allowed origin may receive a token.
@@ -114,6 +118,20 @@ export function summarize(identity) {
   };
 }
 
+// The creator's campaigns with their published tiers, cheapest first.
+export function campaignList(json) {
+  const inc = json.included || [];
+  return (json.data || []).map(c => ({
+    id: c.id,
+    name: String(c.attributes?.vanity || c.attributes?.creation_name || c.attributes?.url || c.id).slice(0, 80),
+    tiers: (c.relationships?.tiers?.data || [])
+      .map(t => inc.find(x => x.type === 'tier' && x.id === t.id))
+      .filter(t => t && t.attributes?.published !== false && Number(t.attributes?.amount_cents) > 0)
+      .map(t => ({ id: t.id, title: String(t.attributes.title || '').slice(0, 80), cents: Number(t.attributes.amount_cents) }))
+      .sort((a, b) => a.cents - b.cents),
+  }));
+}
+
 // Frame that renders a report sent by the viewer with postMessage. It lives on this
 // origin, not on the viewer's, so a report's own scripts can never reach the viewer's
 // login. Only the viewer origins listed in ALLOWED_ORIGINS may send it content or embed it.
@@ -152,12 +170,13 @@ export default {
       return page('Configuration', '<h1>Login is not configured yet</h1>', 500);
     }
 
-    if (url.pathname === '/patreon/login') {
+    if (url.pathname === '/patreon/login' || url.pathname === '/patreon/campaigns') {
+      const mode = url.pathname === '/patreon/login' ? 'p' : 'c';
       const ret = safeReturn(url.searchParams.get('return'), origins);
       if (!ret) return page('Error', '<h1>Invalid link</h1>', 400);
-      const { nonce, state } = await makeState(env.STATE_SECRET, now, ret);
+      const { nonce, state } = await makeState(env.STATE_SECRET, now, ret, mode);
       const to = new URL(AUTHORIZE);
-      to.search = new URLSearchParams({ response_type: 'code', client_id: env.PATREON_CLIENT_ID, redirect_uri: redirectUri, scope: SCOPES, state }).toString();
+      to.search = new URLSearchParams({ response_type: 'code', client_id: env.PATREON_CLIENT_ID, redirect_uri: redirectUri, scope: SCOPES[mode], state }).toString();
       return new Response(null, { status: 302, headers: {
         Location: to.toString(),
         'Set-Cookie': `pa_nonce=${nonce}; Max-Age=${STATE_TTL}; Path=/patreon; HttpOnly; Secure; SameSite=Lax`,
@@ -166,11 +185,12 @@ export default {
     }
 
     if (url.pathname === '/patreon/callback') {
-      const ret = await checkState(env.STATE_SECRET, url.searchParams.get('state'), cookie(req, 'pa_nonce'), now);
-      if (!ret || !safeReturn(ret, origins)) return page('Error', '<h1>Login expired</h1><p>Go back to the report and try again.</p>', 400);
+      const st = await checkState(env.STATE_SECRET, url.searchParams.get('state'), cookie(req, 'pa_nonce'), now);
+      if (!st || !safeReturn(st.ret, origins)) return page('Error', '<h1>Login expired</h1><p>Go back to the report and try again.</p>', 400);
+      const { ret, mode } = st;
       const clear = 'pa_nonce=; Max-Age=0; Path=/patreon; HttpOnly; Secure; SameSite=Lax';
       const back = frag => new Response(null, { status: 302, headers: { Location: `${ret}#${frag}`, 'Set-Cookie': clear, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
-      const fail = msg => back(`err=${encodeURIComponent(msg)}`);
+      const fail = msg => back(`${mode === 'c' ? 'pcerr' : 'err'}=${encodeURIComponent(msg)}`);
       if (url.searchParams.get('error')) return fail('Patreon login was cancelled.');
 
       const tok = await fetch(TOKEN, {
@@ -180,6 +200,20 @@ export default {
       });
       if (!tok.ok) return fail('Patreon did not accept the login. Please try again.');
       const { access_token } = await tok.json();
+
+      if (mode === 'c') {
+        const q = new URL(CAMPAIGNS);
+        q.search = new URLSearchParams({
+          include: 'tiers',
+          'fields[campaign]': 'vanity,creation_name,url',
+          'fields[tier]': 'title,amount_cents,published',
+        }).toString();
+        const cr = await fetch(q, { headers: { Authorization: `Bearer ${access_token}`, 'User-Agent': 'reports-auth' } });
+        if (!cr.ok) return fail('Could not read your Patreon campaigns. Please try again.');
+        const list = campaignList(await cr.json());
+        if (!list.length) return fail('This Patreon account has no campaign. Log in with the creator account.');
+        return back(`pc=${b64url(enc.encode(JSON.stringify(list)))}`);
+      }
 
       const q = new URL(IDENTITY);
       q.search = new URLSearchParams({
