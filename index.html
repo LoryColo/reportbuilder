@@ -218,7 +218,12 @@ details.sec .body{padding-top:16px}
 <label class="opt"><input type="radio" name="pacc" value="public"> Anyone with the link</label>
 <label class="opt"><input type="radio" name="pacc" value="patreon"> Patrons of a Patreon campaign</label>
 <label class="opt"><input type="radio" name="pacc" value="emails"> Only people I invite (Google sign-in)</label>
+<label class="opt"><input type="radio" name="pacc" value="password"> Anyone with the password</label>
 </fieldset>
+<div id="ppw" class="pubf" hidden>
+<input type="text" id="ppass" placeholder="At least 6 characters" aria-label="Password" autocomplete="off" spellcheck="false" maxlength="200">
+<span class="hint">The page is encrypted with it: without the password nobody can read it, and it cannot be recovered from the link. Anyone you give it to can pass it on.</span>
+</div>
 <div id="ppat" class="pubf" hidden>
 <div class="row"><button class="tb sec" id="ppc">Connect Patreon</button><span class="hint" id="ppcs">Log in with the creator's Patreon account to list its tiers.</span></div>
 <select id="pcamp" aria-label="Campaign" hidden></select>
@@ -840,7 +845,14 @@ function fillCampaigns(pub){const has=!!(PC&&PC.length);$('pcamp').hidden=$('pti
  $('ppcs').textContent=err||(has?'':"Log in with the creator's Patreon account to list its tiers.");
  if(!has)return;$('pcamp').innerHTML=PC.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
  if(pub&&PC.some(c=>c.id===pub.campaignId))$('pcamp').value=pub.campaignId;fillTiers(pub&&pub.tierId)}
-function showAcc(){const a=pacc();$('ppat').hidden=a!=='patreon';$('pem').hidden=a!=='emails'}
+function showAcc(){const a=pacc();$('ppat').hidden=a!=='patreon';$('pem').hidden=a!=='emails';$('ppw').hidden=a!=='password'}
+// Password reports: the page is encrypted here (PBKDF2-SHA256 600k + AES-GCM); the viewer decrypts it.
+const b64=u=>{let s='';const a=new Uint8Array(u);for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000));return btoa(s)};
+async function encryptPage(json,password){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(json));
+ return {data:b64(ct),salt:b64(salt),iv:b64(iv)}}
 function showResult(pub){$('punpub').hidden=!pub;$('pgo').textContent=pub?'Update':'Publish';
  $('pres').innerHTML=pub?`<div class="publink"><a href="${esc(viewUrl(pub.slug))}" target="_blank" rel="noopener">${esc(viewUrl(pub.slug))}</a><button class="ib" id="pcopy">Copy</button></div>`:'';
  if(pub)$('pcopy').onclick=async()=>{try{await navigator.clipboard.writeText(viewUrl(pub.slug));toast('Link copied')}catch(_){toast('Copy blocked by the browser')}}}
@@ -849,15 +861,16 @@ async function openPublish(form){
  const pub=(CLOUD[RID]&&CLOUD[RID].pub)||null,f=form||{};
  $('pslug').value=f.slug||(pub&&pub.slug)||slug();showBase();
  const acc=f.access||(pub&&pub.access)||'public';document.querySelectorAll('input[name=pacc]').forEach(r=>r.checked=r.value===acc);
- fillCampaigns(f.campaignId?f:pub);$('pemails').value=f.emails||'';showAcc();showResult(pub);$('pdlg').hidden=false;
+ fillCampaigns(f.campaignId?f:pub);$('pemails').value=f.emails||'';$('ppass').value=f.password||'';showAcc();showResult(pub);$('pdlg').hidden=false;
+ if(!f.password&&pub&&pub.access==='password'){try{const k=await fb.F.getDoc(fb.F.doc(fb.db,'published',pub.slug,'private','key'));if(k.exists()&&!$('ppass').value)$('ppass').value=k.data().password||''}catch(e){console.warn(e)}}
  if(!f.emails&&pub&&pub.access==='emails'){try{const a=await fb.F.getDoc(fb.F.doc(fb.db,'published',pub.slug,'private','acl'));if(a.exists()&&!$('pemails').value)$('pemails').value=(a.data().readers||[]).join('\n')}catch(e){console.warn(e)}}}
-function formState(){return {slug:$('pslug').value.trim().toLowerCase(),access:pacc(),campaignId:$('pcamp').value,tierId:$('ptier').value,emails:$('pemails').value}}
+function formState(){return {slug:$('pslug').value.trim().toLowerCase(),access:pacc(),campaignId:$('pcamp').value,tierId:$('ptier').value,emails:$('pemails').value,password:$('ppass').value}}
 function resumePublish(){const id=ss.get('trb-pub');if(!id)return;ss.set('trb-pub',null);if(id!==RID||!REPORTS[id])return;
  let f={};try{f=JSON.parse(ss.get('trb-pubform')||'{}')}catch(_){}ss.set('trb-pubform',null);openPublish(f)}
 const blobUrl=b=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(b)});
 async function removePublished(s,chunks){const {doc,deleteDoc}=fb.F;
  for(let i=0;i<chunks;i++)await deleteDoc(doc(fb.db,'published',s,'content',String(i)));
- await deleteDoc(doc(fb.db,'published',s,'private','acl')).catch(()=>{});await deleteDoc(doc(fb.db,'published',s))}
+ await deleteDoc(doc(fb.db,'published',s,'private','acl')).catch(()=>{});await deleteDoc(doc(fb.db,'published',s,'private','key')).catch(()=>{});await deleteDoc(doc(fb.db,'published',s))}
 async function setPub(pub){const c=CLOUD[RID];await fb.F.setDoc(fb.F.doc(fb.db,'reports',RID),{pub},{merge:true});if(c)c.pub=pub}
 async function publishNow(){
  const f=formState(),s=f.slug,access=f.access;
@@ -868,29 +881,35 @@ async function publishNow(){
  if(access==='emails'){readers=[...new Set(f.emails.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
   const bad=readers.find(x=>!MAIL_RE.test(x));if(bad){toast('Not an email: '+bad);return}
   if(!readers.length){toast('Add at least one email');return}if(readers.length>500){toast('At most 500 readers');return}}
+ if(access==='password'&&f.password.length<6){toast('Password: at least 6 characters');return}
  if(dirty)save();await saving;
  const b=$('pgo'),lbl=b.textContent;b.disabled=true;b.textContent='Publishing…';
  try{
   const {doc,setDoc,getDoc,deleteDoc}=fb.F,cref=doc(fb.db,'published',s);
   const html=pageHtml(),images={};
   for(const p of [...NEED])images[p]=await blobUrl(await compose(p));
-  const json=JSON.stringify({v:1,html,images}),chunks=[];for(let i=0;i<json.length;i+=PCHUNK)chunks.push(json.slice(i,i+PCHUNK));
+  let json=JSON.stringify({v:1,html,images}),enc=null;
+  if(access==='password'){enc=await encryptPage(json,f.password);json=enc.data}
+  const chunks=[];for(let i=0;i<json.length;i+=PCHUNK)chunks.push(json.slice(i,i+PCHUNK));
   if(chunks.length>PMAX){toast('Report too large to publish');return}
   const prev=await getDoc(cref);
   if(prev.exists()&&prev.data().owner!==me.uid){toast('That link is taken: choose another');return}
   const old=prev.exists()?prev.data():null;
   const card={owner:me.uid,ownerName:String(me.displayName||'').slice(0,80),title:String(R.title||'Team report').slice(0,200),subtitle:String(R.meta||'').slice(0,300),access,
    campaignId:camp?camp.id:null,campaignName:camp?camp.name:null,tierName:tier?tier.title:null,minCents:tier?tier.cents:(camp?1:0),chunks:chunks.length,updatedAt:Date.now()};
-  const acl=doc(fb.db,'published',s,'private','acl');
+  if(enc){card.salt=enc.salt;card.iv=enc.iv}
+  const acl=doc(fb.db,'published',s,'private','acl'),pkey=doc(fb.db,'published',s,'private','key');
   // Same audience as before: swap the content first, then the card. A new or changed audience
   // goes in the card first, so the new content is never readable under the old rules.
-  const sameAudience=old&&old.access===access&&old.campaignId===card.campaignId&&old.minCents===card.minCents;
-  if(!sameAudience){await setDoc(cref,card);if(access==='emails')await setDoc(acl,{readers})}
+  // A password report gets a new salt each time: its card always goes first.
+  const sameAudience=old&&access!=='password'&&old.access===access&&old.campaignId===card.campaignId&&old.minCents===card.minCents;
+  if(!sameAudience){await setDoc(cref,card);if(access==='emails')await setDoc(acl,{readers});if(access==='password')await setDoc(pkey,{password:f.password})}
   else if(access==='emails')await setDoc(acl,{readers});
   for(let i=0;i<chunks.length;i++)await setDoc(doc(fb.db,'published',s,'content',String(i)),{data:chunks[i]});
   if(sameAudience)await setDoc(cref,card);
   for(let i=chunks.length;i<(old?old.chunks:0);i++)await deleteDoc(doc(fb.db,'published',s,'content',String(i)));
   if(access!=='emails'&&old&&old.access==='emails')await deleteDoc(acl).catch(()=>{});
+  if(access!=='password'&&old&&old.access==='password')await deleteDoc(pkey).catch(()=>{});
   const was=CLOUD[RID]&&CLOUD[RID].pub;
   if(was&&was.slug&&was.slug!==s){try{const o=await getDoc(doc(fb.db,'published',was.slug));if(o.exists()&&o.data().owner===me.uid)await removePublished(was.slug,o.data().chunks||0)}catch(e){console.warn(e)}}
   const pub={slug:s,access,campaignId:card.campaignId,campaignName:card.campaignName,tierId:tier?tier.id:null,tierName:card.tierName,minCents:card.minCents,at:card.updatedAt};

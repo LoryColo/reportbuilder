@@ -41,9 +41,18 @@ async function main() {
   const card = snap.data();
   document.title = card.title || 'Team report';
 
-  async function load() {
+  async function loadRaw() {
     const parts = await Promise.all(Array.from({ length: card.chunks }, (_, i) => F.getDoc(F.doc(db, 'published', slug, 'content', String(i)))));
-    return JSON.parse(parts.map(p => p.data().data).join(''));
+    return parts.map(p => p.data().data).join('');
+  }
+  const load = async () => JSON.parse(await loadRaw());
+
+  // Password report: the content is encrypted; anyone may download it, the password opens it.
+  if (card.access === 'password') {
+    let raw;
+    try { raw = await loadRaw(); }
+    catch (e) { console.error(e); return gate('<h1>Something went wrong</h1><p class="note">Reload the page to try again.</p>'); }
+    return passwordGate(card, raw);
   }
 
   let report;
@@ -53,6 +62,37 @@ async function main() {
     return showGate(card, auth, A, loginError && decodeURIComponent(loginError[1]));
   }
   render(card, report, await viewerLabel(card, auth.currentUser));
+}
+
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(card, raw, password) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(card.salt), iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(card.iv) }, key, unb64(raw));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+function passwordGate(card, raw) {
+  const KEY = `report-pw:${slug}`;
+  const open = async (password, quiet) => {
+    let report;
+    try { report = await decrypt(card, raw, password); }
+    catch { if (!quiet) { $('pwerr').textContent = 'Wrong password.'; $('pw').select(); } return false; }
+    try { sessionStorage.setItem(KEY, password); } catch { /* not kept */ }
+    render(card, report, `Password · ${new Date().toISOString().slice(0, 10)}`);
+    return true;
+  };
+  gate(`<h1>${esc(card.title)}</h1>${card.subtitle ? `<p class="sub">${esc(card.subtitle)}</p>` : '<p class="sub"></p>'}
+<p>This report is protected by a password.</p>
+<form id="pwf"><p><input id="pw" type="password" autocomplete="current-password" aria-label="Password" placeholder="Password"></p>
+<p class="err" id="pwerr"></p><p><button class="btn patreon" type="submit">Open</button></p></form>`);
+  $('pwf').onsubmit = async e => {
+    e.preventDefault();
+    const b = $('pwf').querySelector('button'); b.disabled = true; b.textContent = 'Opening…'; $('pwerr').textContent = '';
+    if (!(await open($('pw').value))) { b.disabled = false; b.textContent = 'Open'; }
+  };
+  let saved = null; try { saved = sessionStorage.getItem(KEY); } catch { /* none */ }
+  if (saved) open(saved, true); else $('pw').focus();
 }
 
 async function viewerLabel(card, user) {

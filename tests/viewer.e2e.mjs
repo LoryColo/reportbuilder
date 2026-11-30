@@ -258,6 +258,41 @@ const CAMPAIGNS = Buffer.from(JSON.stringify([{ id: 'c9', name: 'NeilVGC', tiers
     assert.equal(await get('published/e2e-patrons/private/acl'), null);
     assert.equal(await page.locator('#pres a').count(), 0);
   });
+  await step('password report: encrypted in Firestore, opens only with the password', async () => {
+    await page.fill('#pslug', 'e2e-password');
+    await page.check('input[name=pacc][value=password]');
+    await page.fill('#ppass', 'short');
+    await page.click('#pgo');
+    await page.getByText('Password: at least 6 characters').waitFor();
+    await page.fill('#ppass', 'correct horse');
+    await page.click('#pgo');
+    await page.waitForFunction(() => document.querySelector('#pres a')?.textContent.endsWith('e2e-password'), null, { timeout: 30000 });
+    const card = await get('published/e2e-password');
+    assert.equal(card.access.stringValue, 'password');
+    assert.ok(card.salt.stringValue && card.iv.stringValue);
+    const chunk = (await get('published/e2e-password/content/0')).data.stringValue;
+    assert.ok(!chunk.includes('<html') && !chunk.includes('Froslass'), 'content is not readable without the password');
+    assert.equal((await get('published/e2e-password/private/key')).password.stringValue, 'correct horse');
+    // The author sees the password again when reopening the dialog.
+    await page.click('#pdlgx'); await page.click('#bpub');
+    await page.waitForFunction(() => document.getElementById('ppass').value === 'correct horse');
+    const v = await ctx.newPage();
+    await v.goto(url('e2e-password'));
+    await v.locator('#pw').fill('wrong one');
+    await v.getByRole('button', { name: 'Open' }).click();
+    await v.getByText('Wrong password.').waitFor({ timeout: 20000 });
+    assert.equal(await v.locator('#frame').count(), 0);
+    await v.screenshot({ path: `${OUT}/viewer-password.png` });
+    await v.locator('#pw').fill('correct horse');
+    await v.getByRole('button', { name: 'Open' }).click();
+    await inFrame(v).locator('canvas').first().waitFor({ state: 'attached', timeout: 20000 });
+    await v.reload();
+    await inFrame(v).locator('h1').first().waitFor({ timeout: 20000 });
+    await v.close();
+    await page.click('#punpub'); await page.click('#punpub');
+    await page.getByText('Unpublished').waitFor();
+    assert.equal(await get('published/e2e-password/private/key'), null);
+  });
   assert.deepEqual(errors, []);
   await ctx.close();
 }
