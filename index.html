@@ -32,7 +32,11 @@ button,input,textarea,select{font:inherit;color:inherit}
 .tabs{display:none;background:var(--panel);border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;background:none;min-height:44px;font-weight:600;cursor:pointer;border-bottom:3px solid transparent}
 .tabs button[aria-selected=true]{border-color:var(--red);color:var(--redink)}
-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);min-height:0}
+main{flex:1;display:grid;grid-template-columns:minmax(0,var(--edw,1fr)) 8px minmax(0,var(--pvw,1.15fr));min-height:0}
+main.nopv{grid-template-columns:minmax(0,1fr) 8px 0}main.nopv #pv{display:none}
+#split{cursor:col-resize;background:var(--line);position:relative;touch-action:none}#split:hover,#split.drag{background:var(--red)}
+#split::after{content:'';position:absolute;inset:0 -4px}#showpv{position:fixed;right:12px;bottom:12px;z-index:40;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+body.dragging{user-select:none;cursor:col-resize}body.dragging iframe{pointer-events:none}
 .pane{overflow:auto;min-height:0}
 #ed{padding:16px max(16px,1.5vw) 80px;border-right:1px solid var(--line)}
 details.sec{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:12px}
@@ -147,7 +151,7 @@ details.sec .body{padding-top:16px}
 .ib{min-height:44px;min-width:44px}
 #ed,#pv{padding-bottom:24px}
 .paper{padding:16px;border-radius:10px}
-.pvbar{display:none}main{grid-template-columns:minmax(0,1fr)}#ed{border-right:0}main[data-tab=edit] #pv,main[data-tab=preview] #ed,main[data-tab=md] #ed,main[data-tab=page] #ed{display:none}.top select{max-width:170px}}
+.pvbar{display:none}main{grid-template-columns:minmax(0,1fr)}#ed{border-right:0}main[data-tab=edit] #pv,main[data-tab=preview] #ed,main[data-tab=md] #ed,main[data-tab=page] #ed{display:none}#split{display:none}.top select{max-width:170px}}
 @media(max-width:700px){.top .sp{display:none}.brand .bt{display:none}.brand{margin-right:0}.top .tb{display:none}.top #bmenu{display:inline-flex;align-items:center}.who{display:none}.top select{flex:1;max-width:none;min-width:0}.top{padding-top:calc(8px + env(safe-area-inset-top))}.status{width:100%;order:9;font-size:12px}}
 @media(max-width:600px){.status{width:100%;order:9}.row2,.row3{grid-template-columns:minmax(0,1fr)}}
 .mbar{display:flex;gap:6px;margin:-4px 0 4px}.ib.mb{font-size:12.5px;min-height:30px}
@@ -162,7 +166,7 @@ details.sec .body{padding-top:16px}
 #mpop{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px;display:grid;gap:6px;width:min(360px,92vw)}
 #mpop input{border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 #pvframe{width:100%;border:0;min-height:70vh;background:#fff;border-radius:8px}
-.phase.off{opacity:.7;background:var(--bg)}.phon{display:flex;align-items:center}.phon input{width:20px;height:20px}
+.phase.off{opacity:.7;background:var(--bg)}.phase>summary{list-style:none;cursor:pointer}.phase>summary::-webkit-details-marker{display:none}.phase[open]>summary{margin-bottom:4px}.phase>summary .tt::before{content:'▸';margin-right:4px;color:var(--mute)}.phase[open]>summary .tt::before{content:'▾'}input.phon{width:20px;height:20px;margin:0 4px 0 0;flex:none}
 .rwbox{border:1px dashed var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:6px}.rwpaste{display:grid;gap:6px}
 </style>
 </head>
@@ -186,9 +190,9 @@ details.sec .body{padding-top:16px}
 </div>
 <div class="tabs" role="tablist"><button data-t="edit" aria-selected="true">Edit</button><button data-t="preview" aria-selected="false">Preview</button><button data-t="md" aria-selected="false">README.md</button><button data-t="page" aria-selected="false">Page</button></div>
 <main id="main" data-tab="edit">
-<div class="pane" id="ed"></div>
+<div class="pane" id="ed"></div><div id="split" role="separator" aria-orientation="vertical" aria-label="Resize editor and preview" tabindex="0" title="Drag to resize · double-click to reset"></div><button id="showpv" class="ib" hidden>Show preview</button>
 <div class="pane" id="pv">
-<div class="pvbar"><button id="pvp" aria-pressed="true">Preview</button><button id="pvm" aria-pressed="false">README.md</button><button id="pvw" aria-pressed="false">Web page</button><button id="bcopy">Copy README</button><span class="hint" id="pvhint">Rendered like GitHub, from the same files as the zip</span></div>
+<div class="pvbar"><button id="pvp" aria-pressed="true">Preview</button><button id="pvm" aria-pressed="false">README.md</button><button id="pvw" aria-pressed="false">Web page</button><button id="bpop" title="Open the preview in its own window">Pop out ↗</button><button id="bcopy">Copy README</button><span class="hint" id="pvhint">Rendered like GitHub, from the same files as the zip</span></div>
 <div class="paper"><div class="md" id="out"></div><pre class="src" id="src" hidden></pre><iframe id="pvframe" title="Web page preview" hidden></iframe></div>
 </div>
 </main>
@@ -294,21 +298,27 @@ const RESC={W:'w',L:'l',T:'t',D:'t'};
 function resultHtml(mode,r){r=String(r||'').trim().toUpperCase();if(!r)return '—';if(mode==='page')return `<span class="res">${[...r].map(c=>`<span class="r-${RESC[c]||'x'}">${esc(c)}</span>`).join('')}</span>`;return `<b>${esc(r)}</b>`}
 const roundWon=r=>{r=String(r||'').toUpperCase();const w=(r.match(/W/g)||[]).length,l=(r.match(/L/g)||[]).length;return w>l?1:l>w?-1:0};
 function flagImg(cc){cc=String(cc||'').trim().toLowerCase();return /^[a-z]{2}$/.test(cc)?`<img src="https://flagcdn.com/24x18/${cc}.png" width="24" height="18" alt="${cc.toUpperCase()}">`:''}
+const phaseRec=rds=>{const d=rds.filter(r=>String(r.result||'').trim());if(!d.length)return '';const w=d.filter(r=>roundWon(r.result)>0).length,l=d.filter(r=>roundWon(r.result)<0).length,t=d.length-w-l;return `${w}-${l}${t?'-'+t:''}`};
 function genRun(mode,L){const evs=(R.events||[]).filter(e=>e.name||e.text||(e.phases||[]).length);if(!evs.length)return;
  L.push('## Tournament run','');
  for(const e of evs){L.push(`### ${e.name||'Tournament'}`,'');if((e.text||'').trim())L.push(shortcodes(mode,e.text),'');
-  for(const ph of e.phases||[]){if(ph.on===false)continue;const rds=ph.rounds||[];if(!rds.length&&!(ph.summary||'').trim())continue;L.push(`#### ${ph.name||'Rounds'}`,'');
-   const lab=(r,i)=>r.label||('R'+(i+1));
-   const cells=(r,i)=>{const op=oppList(r.team);return {round:esc(lab(r,i)),res:resultHtml(mode,r.result),opp:`${flagImg(r.flag)}${r.flag?'<br>':''}<b>${esc(r.opp||'—')}</b>`,team:op.map(o=>img(mode,o.sp,o.item,40)).join(''),list:r.list?`<a href="${esc(r.list)}">${/reportworm/.test(r.list)?'Teamsheet':'Paste'}</a>`:'—'}};
-   if(mode==='page'&&rds.length){const head='<tr><th>Round</th><th>Result</th><th>Opponent</th><th>Opponent’s team</th><th>List</th></tr>';
-    const panels=rds.map((r,i)=>{const c=cells(r,i);const txt=(r.text||'').trim()?marked.parse(shortcodes('page',r.text)):'';
-     return `<div class="rt-panel" role="tabpanel"${i?' hidden':''}><div class="rt-scroll"><table class="rt"><thead>${head}</thead><tbody><tr><td>${c.round}</td><td>${c.res}</td><td>${c.opp}</td><td class="rt-team">${c.team||'—'}</td><td>${c.list}</td></tr></tbody></table></div>${txt?`<div class="rt-text">${txt}</div>`:''}${videoBlock('page',r.video,`${lab(r,i)} vs ${r.opp||'opponent'}`)}</div>`}).join('');
-    L.push((`<div class="rt-tabs"><div class="rt-tablist" role="tablist">${rds.map((r,i)=>`<button role="tab" aria-selected="${!i}">${esc(lab(r,i))}</button>`).join('')}</div>${panels}</div>`).replace(/\n\s*\n/g,'\n'),'')}
-   else if(rds.length){const hasV=rds.some(r=>(r.video||'').trim());
-    L.push(`<table><tr><th>Round</th><th>Result</th><th>Opponent</th><th>Opponent’s team</th><th>List</th>${hasV?'<th>Video</th>':''}</tr>`+rds.map((r,i)=>{const c=cells(r,i);return `<tr><td align="center">${c.round}</td><td align="center">${c.res}</td><td align="center">${c.opp}</td><td>${c.team||'—'}</td><td align="center">${c.list}</td>${hasV?`<td align="center">${r.video?`<a href="${esc(r.video)}">Watch</a>`:'—'}</td>`:''}</tr>`}).join('')+'</table>','');
-    for(const [i,r] of rds.entries()){if(!(r.text||'').trim()&&!(r.video||'').trim())continue;
-     L.push(`<details><summary><b>${esc(lab(r,i))}${r.opp?' vs '+esc(r.opp):''}${r.result?' · '+esc(String(r.result).toUpperCase()):''}</b></summary>`,'',shortcodes(mode,r.text||''),'',videoBlock(mode,r.video,`${lab(r,i)} vs ${r.opp||'opponent'}`),'','</details>','')}}
-   if((ph.summary||'').trim())L.push(shortcodes(mode,ph.summary),'')}
+  for(const ph of e.phases||[]){if(ph.on===false)continue;const rds=ph.rounds||[];if(!rds.length&&!(ph.summary||'').trim())continue;
+   const lab=(r,i)=>r.label||('R'+(i+1)),rec=phaseRec(rds),recT=rec?` · ${rec}`:'';
+   const listA=r=>r.list?`<a href="${esc(r.list)}">${/reportworm/.test(r.list)?'Teamsheet':'Paste'}</a>`:'';
+   if(mode==='page'){const head='<tr><th>Round</th><th>Result</th><th>Opponent</th><th>Opponent’s team</th><th>List</th></tr>';
+    const panels=rds.map((r,i)=>{const op=oppList(r.team);const txt=(r.text||'').trim()?marked.parse(shortcodes('page',r.text)):'';
+     return `<div class="rt-panel" role="tabpanel"${i?' hidden':''}><div class="rt-scroll"><table class="rt"><thead>${head}</thead><tbody><tr><td>${esc(lab(r,i))}</td><td>${resultHtml('page',r.result)}</td><td>${flagImg(r.flag)}${r.flag?'<br>':''}<b>${esc(r.opp||'—')}</b></td><td class="rt-team">${op.map(o=>img(mode,o.sp,o.item,40)).join('')||'—'}</td><td>${listA(r)||'—'}</td></tr></tbody></table></div>${txt?`<div class="rt-text">${txt}</div>`:''}${videoBlock('page',r.video,`${lab(r,i)} vs ${r.opp||'opponent'}`)}</div>`}).join('');
+    const sumTxt=(ph.summary||'').trim()?`<div class="ph-sum">${marked.parse(shortcodes('page',ph.summary))}</div>`:'';
+    L.push((`<details class="ph" open><summary>${esc(ph.name||'Rounds')}<span class="ph-rec">${esc(rec)}</span></summary>${rds.length?`<div class="rt-tabs"><div class="rt-tablist" role="tablist">${rds.map((r,i)=>`<button role="tab" aria-selected="${!i}">${esc(lab(r,i))}</button>`).join('')}</div>${panels}</div>`:''}${sumTxt}</details>`).replace(/\n\s*\n/g,'\n'),'')}
+   else{L.push(`<details open><summary><b>${esc(ph.name||'Rounds')}</b>${esc(recT)}</summary>`,'');
+    for(const [i,r] of rds.entries()){const op=oppList(r.team);
+     L.push(`<details><summary><b>${esc(lab(r,i))}</b> · ${resultHtml(mode,r.result)} · ${flagImg(r.flag)} ${esc(r.opp||'—')} ${op.map(o=>img(mode,o.sp,o.item,32)).join('')}</summary>`,'');
+     const inner=[];if(r.list)inner.push(`Opponent's team: ${listA(r)}`);
+     L.push(...inner.map(x=>x+'\n'));if((r.text||'').trim())L.push(shortcodes(mode,r.text),'');if((r.video||'').trim())L.push(videoBlock(mode,r.video,`${lab(r,i)} vs ${r.opp||'opponent'}`),'');
+     if(!inner.length&&!(r.text||'').trim()&&!(r.video||'').trim())L.push('<sub>No notes for this round.</sub>','');
+     L.push('</details>','')}
+    if((ph.summary||'').trim())L.push(shortcodes(mode,ph.summary),'');
+    L.push('</details>','')}}
   const sm=e.standMode||'link',url=(e.standings||'').trim();if(sm==='none')continue;
   const st=(e.stand||[]),N=+e.standN||16;
   if((sm==='table'||sm==='both')&&st.length){const rows=st.filter(s=>s.place<=N||s.me);
@@ -360,7 +370,7 @@ function gen(R,mode){
 /* ---------- preview ---------- */
 let md='',rTok=0;
 async function render(){
- if(PVM==='w')renderPage();
+ if(PVM==='w')renderPage();if(POP)setTimeout(popWrite,400);
  const tok=++rTok;md=gen(R,'gh');$('src').textContent=md;
  const out=$('out');out.innerHTML=marked.parse(md.replace(/<!-- team-report-data:[^>]*-->/,''));
  out.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener'});
@@ -391,14 +401,14 @@ function runEditor(o,co){
   ${F(`${E}.name`,e.name,'Tournament','Worlds 2026, NAIC…')}
   ${TM(`${E}.text`,e.text,'Story of the run','Markdown, shown before the rounds','',90)}
   ${e.phases.map((p,j)=>{const P=`${E}.phases.${j}`;const rec=p.rounds.filter(r=>String(r.result||'').trim()).reduce((a,r)=>{const w=roundWon(r.result);a[w>0?0:w<0?1:2]++;return a},[0,0,0]);
-   const on=p.on!==false;return `<div class="phase${on?'':' off'}"><div class="ch"><label class="phon" title="Include this phase in the report"><input type="checkbox" data-k="${P}.on"${on?' checked':''}></label><input type="text" class="phn" data-k="${P}.name" value="${esc(p.name)}" placeholder="Day 1 – Swiss" aria-label="Phase name"><span class="hint">${on?rec[0]+'-'+rec[1]+(rec[2]?'-'+rec[2]:''):'not reached'}</span><span class="row">${B(`up-ph:${i}:${j}`,'↑','ib','Move up')}${B(`del-ph:${i}:${j}`,'✕','ib del','Remove phase')}</span></div>${on?`
-   ${p.rounds.map((r,k)=>{const Rk=`${P}.rounds.${k}`,op=oppList(r.team);return `<details class="round" data-cid="${r._id}"${co(r._id)?' open':''}><summary class="ch"><b class="tt">${esc(r.label||'R'+(k+1))}${r.result?` <span class="rres">${esc(String(r.result).toUpperCase())}</span>`:''} ${r.opp?'vs '+esc(r.opp):''}<span class="mini">${chips(op,20).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B(`up-rd:${i}:${j}:${k}`,'↑','ib','Move up')}${B(`del-rd:${i}:${j}:${k}`,'✕','ib del','Remove round')}</span></summary>
+   const on=p.on!==false;return `<details class="phase${on?'':' off'}" data-cid="${p._id}"${on&&co(p._id)?' open':''}><summary class="ch"><b class="tt"><input type="checkbox" class="phon" data-k="${P}.on"${on?' checked':''} title="Include this phase in the report" aria-label="Include ${esc(p.name||'phase')}">${esc(p.name||'Phase '+(j+1))} <span class="hint">${on?rec[0]+'-'+rec[1]+(rec[2]?'-'+rec[2]:''):'not reached'}</span></b><span class="row">${B(`up-ph:${i}:${j}`,'↑','ib','Move up')}${B(`del-ph:${i}:${j}`,'✕','ib del','Remove phase')}</span></summary>${on?`<input type="text" class="phn" data-k="${P}.name" value="${esc(p.name)}" placeholder="Day 1 – Swiss" aria-label="Phase name">
+   ${p.rounds.map((r,k)=>{const Rk=`${P}.rounds.${k}`,op=oppList(r.team);return `<details class="round" data-cid="${r._id}"${OPEN.get(r._id)?' open':''}><summary class="ch"><b class="tt">${esc(r.label||'R'+(k+1))}${r.result?` <span class="rres">${esc(String(r.result).toUpperCase())}</span>`:''} ${r.opp?'vs '+esc(r.opp):''}<span class="mini">${chips(op,20).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B(`up-rd:${i}:${j}:${k}`,'↑','ib','Move up')}${B(`del-rd:${i}:${j}:${k}`,'✕','ib del','Remove round')}</span></summary>
     <div class="row4">${F(`${Rk}.label`,r.label,'Round','R'+(k+1))}${F(`${Rk}.result`,r.result,'Result','WLW')}${F(`${Rk}.opp`,r.opp,'Opponent','Name')}${F(`${Rk}.flag`,r.flag,'Country','IT','2-letter code')}</div>
     <div class="row2"><div class="f">${T(`${Rk}.team`,r.team,'Opponent team','code','Species per line, or paste their team','',110)}${B(`paste:${Rk}.team`,'Paste from clipboard','ib pastebtn')}</div><div class="f"><span class="hint">Preview</span><span data-chips="${Rk}.team" data-opp="1">${chips(op)}</span>${warnFor(op)}</div></div>
     <div class="row2">${F(`${Rk}.list`,r.list,'Opponent list link','https://pokepast.es/…')}${F(`${Rk}.video`,r.video,'Video (YouTube/Twitch)','https://youtu.be/…?t=1234')}</div>
     ${TM(`${Rk}.text`,r.text,'Notes on the round','Markdown','',70)}</details>`}).join('')}
    ${B(`add-rd:${i}:${j}`,'+ Round','add')}
-   ${TM(`${P}.summary`,p.summary,'Summary line','e.g. 6-0 (12-4), advancing to Day 2','',40)}`:''}</div>`}).join('')}
+   ${TM(`${P}.summary`,p.summary,'Summary line','e.g. 6-0 (12-4), advancing to Day 2','',40)}`:''}</details>`}).join('')}
   <div class="row">${B(`add-ph:${i}`,'+ Phase (Day 1, Day 2, Top cut)','add')}</div>
   <div class="row3">${F(`${E}.standings`,e.standings,'Standings link','https://standings.reportworm.com/2027/…')}
    <label class="f">Standings in the report<select class="in" data-k="${E}.standMode">${[['link','Link only'],['table','Table'],['embed','Embedded page'],['both','Table + embedded page'],['none','Hide']].map(([k,l])=>`<option value="${k}"${(e.standMode||'link')===k?' selected':''}>${l}</option>`).join('')}</select></label>
@@ -452,7 +462,7 @@ function renderEditor(){
  if(mob)document.querySelectorAll('#ed details.sec').forEach(d=>{d.hidden=d.dataset.s!==SEC;d.open=true})}
 const isMob=()=>matchMedia('(max-width:900px)').matches;
 let SEC='team';const OPEN=new Map();
-$('ed').addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.card'))OPEN.set(d.dataset.cid,d.open)},true);
+$('ed').addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.card,details.phase,details.round'))OPEN.set(d.dataset.cid,d.open)},true);
 matchMedia('(max-width:900px)').addEventListener('change',()=>{if(R)renderEditor()});
 function setPath(o,path,val){const ks=path.split('.');let c=o;for(let i=0;i<ks.length-1;i++)c=c[ks[i]];c[ks.at(-1)]=val}
 const mv=(arr,i,d)=>{const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]]};
@@ -485,6 +495,7 @@ $('ed').addEventListener('click',e=>{const sb=e.target.closest('[data-sec]');if(
   case 'del-plan':R.matchups[i].plans.splice(j,1);break;
   case 'del-thumb':R.thumb='';break;
   case 'rw-imp':rwImport(i);return;
+  case 'rw-clip':(navigator.clipboard&&navigator.clipboard.readText?navigator.clipboard.readText():Promise.reject()).then(t=>{try{rwApply(i,JSON.parse(t))}catch(err){toast(err instanceof SyntaxError?'The clipboard doesn’t hold the Reportworm data yet':(err.message||'Import failed'))}}).catch(()=>toast('Clipboard blocked: use “Paste manually”'));return;
   case 'rw-json':{const ta=document.querySelector(`.rwpaste[data-rw="${i}"] textarea`);try{rwApply(i,JSON.parse(ta.value))}catch(err){toast(err instanceof SyntaxError?'That is not the JSON from the API page':(err.message||'Import failed'))}return}
   case 'add-ev':{const id=uid8();OPEN.set(id,true);R.events.push({_id:id,name:'',text:'',standings:'',phases:['Day 1','Day 2','Top cut'].map((n,k)=>({_id:uid8(),name:n,on:k===0,summary:'',rounds:[]}))});break}
   case 'del-ev':if(b.dataset.armed){R.events.splice(i,1)}else{b.dataset.armed=1;b.textContent='Confirm';return}break;
@@ -508,7 +519,7 @@ table{border-collapse:collapse;width:100%;margin:1em 0;font-size:.95em}td,th{bor
 pre{background:#0f1115;color:#e7e9ee;padding:14px;border-radius:10px;overflow:auto;font-size:13px}code{font-family:ui-monospace,Menlo,monospace}
 details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:10px 0}summary{cursor:pointer;font-weight:600}
 .badge{font-size:.62em;font-weight:700;letter-spacing:.06em;padding:3px 10px;border-radius:999px;text-transform:uppercase;vertical-align:middle}.b-favorable{background:#dff3e4;color:#17672f}.b-even{background:#fff0c9;color:#7a5600}.b-hard{background:#fde0e0;color:#a3141f}
-.rt-tablist{display:flex;gap:4px;flex-wrap:wrap;margin:.6em 0}.rt-tablist button{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;cursor:pointer}.rt-tablist button[aria-selected=true]{background:var(--red);border-color:var(--red);color:#fff}
+.ph{border:0;padding:0;margin:1.2em 0}.ph>summary{font-size:1.05rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);padding:6px 0}.ph-rec{margin-left:10px;color:var(--red)}.ph-sum{font-weight:600}.rt-tablist{display:flex;gap:4px;flex-wrap:wrap;margin:.6em 0}.rt-tablist button{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;cursor:pointer}.rt-tablist button[aria-selected=true]{background:var(--red);border-color:var(--red);color:#fff}
 .rt-scroll{overflow-x:auto}.rt{margin:.4em 0}.rt th{background:var(--red);color:#fff;border-color:var(--red);text-align:center}.rt td{text-align:center}.rt-team{white-space:nowrap}.rt-team img{width:44px}
 .res span{font-weight:800;margin:0 1px}.r-w{color:#17803a}.r-l{color:#c8102e}.r-t{color:#9a6b00}
 .rt-text{margin:.6em 0}.vid{position:relative;aspect-ratio:16/9;margin:1em 0;border-radius:12px;overflow:hidden;background:#000}.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -525,6 +536,29 @@ let pTok=0;async function renderPage(){const tok=++pTok;let html=pageHtml();
  for(const p of [...NEED]){try{const u=await urlFor(p);html=html.split(`src="${p}"`).join(`src="${u}"`)}catch(_){}}
  if(tok!==pTok)return;const f=$('pvframe');f.onload=()=>{const fit=()=>{try{f.style.height=(f.contentDocument.documentElement.scrollHeight+8)+'px'}catch(_){}};fit();setTimeout(fit,800);setTimeout(fit,2500)};f.srcdoc=html}
 
+/* ---------- layout: resizable split, pop-out preview ---------- */
+const setSplit=p=>{const m=$('main');if(p===null){m.style.removeProperty('--edw');m.style.removeProperty('--pvw');m.classList.remove('nopv');$('showpv').hidden=true;return}
+ if(p>=94){m.classList.add('nopv');$('showpv').hidden=isMob();return}m.classList.remove('nopv');$('showpv').hidden=true;p=Math.max(22,Math.min(78,p));m.style.setProperty('--edw',p+'fr');m.style.setProperty('--pvw',(100-p)+'fr')};
+(()=>{const sp=$('split');let sv=null;try{sv=localStorage.getItem('trb-split')}catch(_){}if(sv)setSplit(+sv);
+ const save=p=>{try{p===null?localStorage.removeItem('trb-split'):localStorage.setItem('trb-split',p)}catch(_){}};
+ sp.addEventListener('pointerdown',e=>{e.preventDefault();sp.setPointerCapture(e.pointerId);sp.classList.add('drag');document.body.classList.add('dragging');
+  const r=$('main').getBoundingClientRect();let last=null;
+  const mvh=ev=>{last=(ev.clientX-r.left)/r.width*100;setSplit(last)};
+  const up=()=>{sp.classList.remove('drag');document.body.classList.remove('dragging');sp.removeEventListener('pointermove',mvh);sp.removeEventListener('pointerup',up);if(last!==null)save(Math.round(last))};
+  sp.addEventListener('pointermove',mvh);sp.addEventListener('pointerup',up)});
+ sp.addEventListener('dblclick',()=>{setSplit(null);save(null)});$('showpv').addEventListener('click',()=>{setSplit(null);save(null)});
+ sp.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;const m=$('main'),r=m.getBoundingClientRect(),cur=$('ed').getBoundingClientRect().width/r.width*100;const p=Math.round(cur+(e.key==='ArrowRight'?4:-4));setSplit(p);save(p)})})();
+let POP=null;
+function popWrite(){if(!POP||POP.closed){POP=null;return}const d=POP.document,y=POP.scrollY;
+ if(PVM==='w'){let html=pageHtml();const paths=[...NEED];Promise.all(paths.map(p=>urlFor(p).then(u=>[p,u]).catch(()=>null))).then(ps=>{for(const x of ps)if(x)html=html.split(`src="${x[0]}"`).join(`src="${x[1]}"`);if(!POP||POP.closed)return;d.open();d.write(html);d.close();POP.scrollTo(0,y)});return}
+ const css=[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules]}catch(_){return []}}).filter(r=>r.selectorText&&/(^|,|\s)\.md\b/.test(r.selectorText)).map(r=>r.cssText).join('\n');
+ const body=PVM==='m'?`<pre style="white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace">${esc(md)}</pre>`:`<div class="md">${$('out').innerHTML}</div>`;
+ d.open();d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(R.title||'Preview')} · preview</title><style>body{margin:0;background:#fff;color:#1f2328}.wrap{max-width:900px;margin:0 auto;padding:32px 24px 64px}${css}</style></head><body><div class="wrap">${body}</div></body></html>`);d.close();POP.scrollTo(0,y)}
+$('bpop').addEventListener('click',()=>{if(POP&&!POP.closed){POP.focus();popWrite();return}
+ POP=window.open('','trb-preview','width=1000,height=900');if(!POP){toast('Pop-up blocked by the browser');return}
+ popWrite();setSplit(100);toast('Preview opened in a new window. Drag the right edge back to show it here too.')});
+setInterval(()=>{if(POP&&POP.closed){POP=null;if($('main').classList.contains('nopv')){let sv=null;try{sv=localStorage.getItem('trb-split')}catch(_){}setSplit(sv&&+sv<94?+sv:null)}}},1000);
+
 /* ---------- Reportworm import ---------- */
 function rwParse(u){const m=/standings\.reportworm\.com\/(\d{4}|grassroots)\/([0-9a-z-]+)(?:\/player\/([0-9a-z-]+))?/i.exec(u||'');return m?{season:m[1],ev:m[2].toLowerCase(),player:(m[3]||'').toLowerCase()}:null}
 async function rwImport(i){const e=R.events[i],p=rwParse(e.rw);
@@ -532,7 +566,7 @@ async function rwImport(i){const e=R.events[i],p=rwParse(e.rw);
  const api=`https://standings.reportworm.com/api/v1/${p.season}/${p.ev}`;toast('Loading from Reportworm…');
  try{const r=await fetch(api);if(!r.ok)throw new Error('HTTP '+r.status);rwApply(i,await r.json())}
  catch(err){const box=document.querySelector(`.rwpaste[data-rw="${i}"]`);box.hidden=false;
-  box.innerHTML=`<div class="hint">Reportworm can't be read directly from here. Open <a href="${api}" target="_blank" rel="noopener">${esc(api)}</a>, select all (Ctrl/Cmd+A), copy, and paste it below.</div><textarea class="code" placeholder="Paste the JSON here" style="min-height:90px"></textarea>${B('rw-json:'+i,'Import pasted data','ib pri')}`}}
+  box.innerHTML=`<div class="hint">Reportworm doesn't let other sites read its data, so it takes one copy-paste: <b>1.</b> open the data page, <b>2.</b> select all (Ctrl/Cmd+A) and copy, <b>3.</b> come back and press “Paste and import”.</div><div class="row"><a class="ib" href="${api}" target="_blank" rel="noopener">1 · Open data page</a>${B('rw-clip:'+i,'3 · Paste and import','ib pri')}</div><details><summary class="hint">Paste manually</summary><textarea class="code" placeholder="Paste the JSON here" style="min-height:90px"></textarea>${B('rw-json:'+i,'Import pasted data','ib')}</details>`}}
 const rwAlt=a=>{if(!a)return '';const m=/^Mega (.+?)(?: ([XY]))?$/.exec(a.name||'');for(const c of [a.name,m&&(m[1]+'-Mega'+(m[2]?'-'+m[2]:'')),a.code])if(c&&monKey(c))return c;return ''};
 const rwTeam=team=>team.map(t=>{const n=rwAlt(t.alt)||(t.name||'');return n+(t.item?' @ '+t.item:'')}).join('\n');
 function rwApply(i,d){const e=R.events[i],p=rwParse(e.rw);if(!d||!d.standings)throw new Error('No standings in that data');
@@ -542,11 +576,11 @@ function rwApply(i,d){const e=R.events[i],p=rwParse(e.rw);if(!d||!d.standings)th
  const old=new Map();e.phases.forEach(ph=>ph.rounds.forEach(r=>old.set(r.label,r)));
  const names=['Day 1','Day 2','Top cut'];while(e.phases.length<3)e.phases.push({_id:uid8(),name:names[e.phases.length],on:false,summary:'',rounds:[]});
  const by=[[],[],[]];
- for(const rd of me.rounds||[]){const ph=Math.min(3,Math.max(1,+rd.phase||1))-1,o=rd.opp&&d.standings[rd.opp];
+ for(const rd of [...(me.rounds||[])].sort((a,b)=>(+a.round||0)-(+b.round||0))){const ph=Math.min(3,Math.max(1,+rd.phase||1))-1,o=rd.opp&&d.standings[rd.opp];
   const label=/^\d+$/.test(String(rd.rname??rd.round))?'R'+(rd.rname??rd.round):String(rd.rname),prev=old.get(label)||{};
   by[ph].push({_id:prev._id||uid8(),label,result:rd.bye?'W':(rd.res||'').toUpperCase(),opp:rd.bye?'Bye':rd.late?'No show':o?o.name:(rd.opp||'—'),flag:o?(o.country||''):'',
    team:o&&o.team?rwTeam(o.team):'',list:o?`${base}/player/${rd.opp}`:'',video:prev.video||'',text:prev.text||''})}
- by.forEach((rs,k)=>{const ph=e.phases[k];if(rs.length){ph.rounds=rs;ph.on=true;const w=rs.filter(r=>roundWon(r.result)>0).length,l=rs.filter(r=>roundWon(r.result)<0).length;if(!ph.summary)ph.summary=`${w}-${l}`}else if(k>0&&!ph.rounds.length)ph.on=false});
+ by.forEach((rs,k)=>{const ph=e.phases[k];if(rs.length){ph.rounds=rs;ph.on=true}else if(k>0&&!ph.rounds.length)ph.on=false});
  if(!e.text&&me.place)e.text=`Finished **${me.place}${['th','st','nd','rd'][(me.place%100-20)%10]||['th','st','nd','rd'][me.place%100]||'th'}** out of ${d.event&&d.event.playerCount||'?'} players with a ${me.record?`${me.record.w}-${me.record.l}${me.record.t?'-'+me.record.t:''}`:''} record.`;
  const all=Object.values(d.standings).filter(s=>s.place>0).sort((a,b)=>a.place-b.place);
  const row=s=>({place:s.place,name:s.name,flag:s.country||'',rec:s.record?`${s.record.w}-${s.record.l}${s.record.t?'-'+s.record.t:''}`:'',team:s.team?rwTeam(s.team):'',me:s.code===p.player?1:0,url:`${base}/player/${s.code}`});
@@ -651,7 +685,7 @@ $('bzip').addEventListener('click',async e=>{const b=e.currentTarget,lbl=b.textC
   await offer(slug()+'.zip',zip(files))}catch(err){console.error(err);toast('Could not build the zip')}finally{b.textContent=lbl;b.disabled=false}});
 $('bmd').addEventListener('click',()=>{const t=gen(R,'web');offer(slug()+'.md',t,t)});
 $('bcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(gen(R,'gh'));toast('README copied (images come from the zip)')}catch(_){toast('Copy blocked by the browser')}});
-let PVM='p';const pv=m=>{PVM=m;$('pvp').setAttribute('aria-pressed',m==='p');$('pvm').setAttribute('aria-pressed',m==='m');$('pvw').setAttribute('aria-pressed',m==='w');$('out').hidden=m!=='p';$('src').hidden=m!=='m';$('pvframe').hidden=m!=='w';$('pvhint').textContent=m==='w'?'index.html from the zip: GitHub Pages serves this page':'Rendered like GitHub, from the same files as the zip';if(m==='w')renderPage()};
+let PVM='p';const pv=m=>{PVM=m;$('pvp').setAttribute('aria-pressed',m==='p');$('pvm').setAttribute('aria-pressed',m==='m');$('pvw').setAttribute('aria-pressed',m==='w');$('out').hidden=m!=='p';$('src').hidden=m!=='m';$('pvframe').hidden=m!=='w';$('pvhint').textContent=m==='w'?'index.html from the zip: GitHub Pages serves this page':'Rendered like GitHub, from the same files as the zip';if(m==='w')renderPage();if(POP)popWrite()};
 $('pvp').addEventListener('click',()=>pv('p'));$('pvm').addEventListener('click',()=>pv('m'));$('pvw').addEventListener('click',()=>pv('w'));
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;$('main').dataset.tab=t;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));pv(t==='md'?'m':t==='page'?'w':'p')}));
 window.addEventListener('beforeunload',()=>{if(dirty)save()});
