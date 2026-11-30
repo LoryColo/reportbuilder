@@ -26,6 +26,10 @@ service cloud.firestore {
     //   published/{slug}               card: title, access, campaign; readable by anyone
     //   published/{slug}/content/{n}   the report itself, in chunks; readable by who has access
     //   published/{slug}/private/acl   invited emails; owner only
+    //   published/{slug}/private/key   password of a password report, so the owner (and the
+    //                                  NAS copy, with its read-only service account) can open it
+    // A password report's content is encrypted in the browser (PBKDF2 + AES-GCM) with salt and
+    // iv kept in the card: anyone may download it, only who knows the password can read it.
     match /published/{slug} {
       function card() { return get(/databases/$(database)/documents/published/$(slug)).data; }
       function ownsCard() { return request.auth != null && card().owner == request.auth.uid; }
@@ -49,16 +53,18 @@ service cloud.firestore {
         return c.access == 'public'
           || ownsCard()
           || (c.access == 'patreon' && patronOk(c))
-          || (c.access == 'emails' && invited());
+          || (c.access == 'emails' && invited())
+          || c.access == 'password';
       }
 
       function validCard(d) {
-        return d.keys().hasOnly(['owner', 'ownerName', 'title', 'subtitle', 'access', 'campaignId', 'campaignName', 'tierName', 'minCents', 'chunks', 'updatedAt'])
+        return d.keys().hasOnly(['owner', 'ownerName', 'title', 'subtitle', 'access', 'campaignId', 'campaignName', 'tierName', 'minCents', 'chunks', 'updatedAt', 'salt', 'iv'])
           && d.owner == request.auth.uid
           && d.title is string && d.title.size() <= 200
-          && d.access in ['public', 'patreon', 'emails']
+          && d.access in ['public', 'patreon', 'emails', 'password']
           && d.chunks is int && d.chunks >= 1 && d.chunks <= 40
-          && (d.access != 'patreon' || (d.campaignId is string && d.minCents is int && d.minCents >= 0));
+          && (d.access != 'patreon' || (d.campaignId is string && d.minCents is int && d.minCents >= 0))
+          && (d.access != 'password' || (d.salt is string && d.salt.size() <= 64 && d.iv is string && d.iv.size() <= 64));
       }
 
       allow read: if true;
@@ -76,9 +82,13 @@ service cloud.firestore {
 
       match /private/{doc} {
         allow read, delete: if googleUser() && ownsCard();
-        allow create, update: if googleUser() && ownsCard() && doc == 'acl'
-          && request.resource.data.keys().hasOnly(['readers'])
-          && request.resource.data.readers is list && request.resource.data.readers.size() <= 500;
+        allow create, update: if googleUser() && ownsCard() && (
+          (doc == 'acl'
+            && request.resource.data.keys().hasOnly(['readers'])
+            && request.resource.data.readers is list && request.resource.data.readers.size() <= 500)
+          || (doc == 'key'
+            && request.resource.data.keys().hasOnly(['password'])
+            && request.resource.data.password is string && request.resource.data.password.size() <= 200));
       }
     }
   }

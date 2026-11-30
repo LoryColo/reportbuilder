@@ -54,6 +54,21 @@ test('emails report: only invited verified Google accounts, case-insensitive', a
   await assertFails(getDoc(doc(google('bob', 'bob@x.com'), 'published/em/private/acl')), 'acl is owner-only');
 });
 
+test('password report: encrypted content downloadable by anyone, password owner-only', async () => {
+  await seed('pw', card({ access: 'password', salt: 's', iv: 'i' }));
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'published/pw/private/key'), { password: 'hunter22' }));
+  await assertSucceeds(getDoc(doc(anon(), 'published/pw/content/0')));
+  await assertFails(getDoc(doc(anon(), 'published/pw/private/key')));
+  await assertFails(getDoc(doc(google('bob', 'bob@x.com'), 'published/pw/private/key')));
+  await assertSucceeds(getDoc(doc(google('alice', 'alice@x.com'), 'published/pw/private/key')));
+  const a = google('alice', 'alice@x.com');
+  await assertFails(setDoc(doc(a, 'published/pw2'), card({ access: 'password' })), 'password needs salt and iv');
+  await assertSucceeds(setDoc(doc(a, 'published/pw2'), card({ access: 'password', salt: 'abc', iv: 'def' })));
+  await assertSucceeds(setDoc(doc(a, 'published/pw2/private/key'), { password: 'secret1' }));
+  await assertFails(setDoc(doc(a, 'published/pw2/private/key'), { password: 'x', other: 1 }), 'key holds only the password');
+  await assertFails(setDoc(doc(google('bob', 'bob@x.com'), 'published/pw2/private/key'), { password: 'mine' }), 'only the owner sets it');
+});
+
 test('owner reads everything of their own report', async () => {
   await seed('own', card({ access: 'emails' }), ['bob@x.com']);
   const a = google('alice', 'alice@x.com');
