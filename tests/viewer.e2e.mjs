@@ -141,6 +141,16 @@ await check('active patron sees the report: team as images, invisible marks, no 
   await page.screenshot({ path: `${OUT}/viewer-patron-team.png` });
 });
 
+await check('author of a patron-only report: offered Google sign-in, then sees it', async page => {
+  await page.goto(url('pat'));
+  await page.getByText('Are you the author?').waitFor();
+  await page.screenshot({ path: `${OUT}/viewer-gate-author.png` });
+  // Signed in as the account that published it (uid of the card's owner), with no Patreon claim.
+  await page.goto(url('pat', '#ct=' + customToken('alice', {})));
+  await page.reload();
+  await inFrame(page).locator('canvas').first().waitFor({ state: 'attached', timeout: 20000 });
+});
+
 await check('invite-only report asks for Google sign-in', async page => {
   await page.goto(url('inv'));
   await page.getByText('Sign in with Google').waitFor();
