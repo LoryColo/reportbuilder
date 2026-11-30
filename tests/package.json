@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-reportbuilder \"node --test rules.test.mjs\"",
-    "test:viewer": "firebase emulators:exec --only firestore,auth --project reportbuilder-b6498 \"node viewer.e2e.mjs fixtures/example-report.zip\""
+    "test:viewer": "firebase emulators:exec --only firestore,auth --project reportbuilder-b6498 \"node viewer.e2e.mjs fixtures/example-report.zip\"",
+    "test:pdf": "node pdf.e2e.mjs fixtures/example-report.zip"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
