@@ -5,22 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Team Report Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,700;0,900;1,400&display=swap" rel="stylesheet">
 <style>
 /* VOICE a working tool for a VGC player, quick and precise
    IDEA a teambuilder's workbench: forms on the left, the GitHub page it exports on the right
    PICTURE the live report preview, built from the same README and images the zip contains
    COLOUR graphite bar, Pokedex red accent, white paper preview, cool grey workbench; green / amber / red matchup labels
-   TYPE Saira Condensed for brand and headings, Inter for everything else
+   TYPE Roboto throughout, same as the exported web page
    LAYOUT two panes above 900px (editor | preview), tabs Edit / Preview / Markdown below */
 :root{color-scheme:light dark;--bg:light-dark(#eceef2,#0f1116);--panel:light-dark(#ffffff,#181b22);--paper:light-dark(#ffffff,#0d1117);--ink:light-dark(#17181d,#e9ecf2);--mut:light-dark(#5d6372,#9aa2b2);--line:light-dark(#d9dde4,#2a2f3a);--red:#e3350d;--redink:light-dark(#c42a06,#ff7a5c);--soft:light-dark(#f5f6f8,#1f232c);--bar:#17181d}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Roboto,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 button,input,textarea,select{font:inherit;color:inherit}
 .top{background:var(--bar);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px max(16px,2vw)}
-.brand{font:700 22px/1 "Saira Condensed",sans-serif;display:flex;align-items:center;gap:8px;margin-right:6px;white-space:nowrap}
+.brand{font:700 20px/1 Roboto,sans-serif;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;margin-right:6px;white-space:nowrap}
 .ball{width:22px;height:22px;border-radius:50%;background:linear-gradient(var(--red) 0 45%,#111 45% 55%,#fff 55%);box-shadow:inset 0 0 0 2px #111;position:relative}
 .ball::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #111}
 .top select,.top .tb{background:#2a2c35;border:1px solid #3b3e4a;color:#fff;border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
@@ -36,7 +36,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);mi
 .pane{overflow:auto;min-height:0}
 #ed{padding:16px max(16px,1.5vw) 80px;border-right:1px solid var(--line)}
 details.sec{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:12px}
-details.sec>summary{cursor:pointer;list-style:none;padding:12px 16px;font:700 20px/1.1 "Saira Condensed",sans-serif;display:flex;align-items:center;gap:10px}
+details.sec>summary{cursor:pointer;list-style:none;padding:12px 16px;font:700 18px/1.2 Roboto,sans-serif;display:flex;align-items:center;gap:10px}
 details.sec>summary::-webkit-details-marker{display:none}
 details.sec>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .15s}
 details.sec[open]>summary::before{transform:rotate(45deg)}
@@ -54,7 +54,7 @@ input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid v
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .row3{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.2fr);gap:8px}
 .ch{display:flex;align-items:center;gap:8px;justify-content:space-between}
-.ch b{font:700 18px "Saira Condensed",sans-serif;display:flex;align-items:center;gap:8px}
+.ch b{font:700 16px Roboto,sans-serif;display:flex;align-items:center;gap:8px}
 .ib{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-width:36px;min-height:36px;cursor:pointer;padding:0 10px;font-size:14px}
 .ib:hover{border-color:var(--mut)}
 .ib.del{color:var(--redink)}
@@ -72,7 +72,7 @@ input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid v
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
 .hint{font-size:13px;color:var(--mut)}
 .warn{font-size:13px;color:var(--redink)}
-.badge{font:700 12px Inter,sans-serif;letter-spacing:.06em;padding:3px 10px;border-radius:999px;text-transform:uppercase}
+.badge{font:700 12px Roboto,sans-serif;letter-spacing:.06em;padding:3px 10px;border-radius:999px;text-transform:uppercase}
 .b-favorable{background:#dcf5df;color:#1d6b2e}.b-even{background:#fdf0cf;color:#8a5a00}.b-hard{background:#fde0db;color:#a4260c}
 .vt{display:flex;flex-wrap:wrap;gap:6px}
 .vt button{border:1px solid var(--line);background:var(--panel);border-radius:999px;min-height:36px;padding:0 14px;cursor:pointer;font-weight:600}
@@ -154,10 +154,10 @@ details.sec .body{padding-top:16px}
 .thumbrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.thumbpv{max-width:220px;max-height:124px;border-radius:8px;border:1px solid var(--line);object-fit:cover}
 .upl{display:inline-flex;align-items:center;cursor:pointer}
 .phase{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;margin-top:6px}
-.phn{font:600 15px Inter,sans-serif;border:1px solid var(--line);border-radius:8px;padding:6px 8px;flex:1;min-width:0}
+.phn{font:600 15px Roboto,sans-serif;border:1px solid var(--line);border-radius:8px;padding:6px 8px;flex:1;min-width:0}
 .round{border-top:1px solid var(--line);padding-top:6px}.round>summary{cursor:pointer;list-style:none}.round>summary::-webkit-details-marker{display:none}.round[open]>summary{margin-bottom:6px}
 .round>*:not(summary){margin-bottom:8px}
-.rres{font:700 12px Inter,sans-serif;letter-spacing:.08em;color:var(--redink)}
+.rres{font:700 12px Roboto,sans-serif;letter-spacing:.08em;color:var(--redink)}
 .row4{display:grid;grid-template-columns:1fr 1fr 2fr 1fr;gap:8px}@media(max-width:900px){.row4{grid-template-columns:1fr 1fr}}
 #mpop{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px;display:grid;gap:6px;width:min(360px,92vw)}
 #mpop input{border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
@@ -238,8 +238,8 @@ async function compose(path){
  const c=document.createElement('canvas'),g=c.getContext('2d');let m;
  if((m=/^images\/badge-(\w+)\.png$/.exec(path))){
   await document.fonts.ready.catch(()=>{});const txt=RATE[m[1]].toUpperCase(),[bg,fg]=RCOL[m[1]];
-  g.font='700 26px Inter, Arial, sans-serif';const w=Math.ceil(g.measureText(txt).width)+44;c.width=w;c.height=44;
-  g.fillStyle=bg;g.beginPath();g.roundRect(0,0,w,44,22);g.fill();g.fillStyle=fg;g.font='700 26px Inter, Arial, sans-serif';g.textBaseline='middle';g.textAlign='center';g.fillText(txt,w/2,23);
+  g.font='700 26px Roboto, Arial, sans-serif';const w=Math.ceil(g.measureText(txt).width)+44;c.width=w;c.height=44;
+  g.fillStyle=bg;g.beginPath();g.roundRect(0,0,w,44,22);g.fill();g.fillStyle=fg;g.font='700 26px Roboto, Arial, sans-serif';g.textBaseline='middle';g.textAlign='center';g.fillText(txt,w/2,23);
  }else{
   m=/^images\/([a-z0-9-]+?)(?:--([a-z0-9-]+))?\.png$/.exec(path);const p=A.m.i[m[1]],C=A.m.cell,cols=A.m.cols;
   c.width=c.height=C;const sheet=await loadImg(`m${p[0]}.webp`);g.drawImage(sheet,(p[1]%cols)*C,Math.floor(p[1]/cols)*C,C,C,0,0,C,C);
@@ -443,7 +443,7 @@ function renderEditor(){
   <div class="row3">${F(`${Q}.title`,m.title,'Name','Big lizards, Big 6…')}<label class="f">Matchup<select class="in" data-k="${Q}.rating"><option value="">No label</option>${Object.entries(RATE).map(([k,l])=>`<option value="${k}"${m.rating===k?' selected':''}>${l}</option>`).join('')}</select></label>${F(`${Q}.paste`,m.paste,'Opponent paste','https://pokepast.es/…')}</div>
   <div class="row2"><div class="f">${T(`${Q}.opp`,m.opp,'Opponent team','code','Species @ Item per line, or paste their whole team','',130)}${B(`paste:${Q}.opp`,'Paste from clipboard','ib pastebtn')}</div><div class="f"><span class="hint">Preview</span><span data-chips="${Q}.opp" data-opp="1">${chips(op)}</span>${warnFor(op)}</div></div>
   ${TM(`${Q}.desc`,m.desc,'How to play it','Markdown','',70)}
-  ${m.plans.map((p,j)=>`<div class="plan"><div class="ch"><span class="hint"><b style="font:600 13px Inter">Plan ${j+1}</b></span>${B(`del-plan:${i}:${j}`,'✕','ib del','Remove plan')}</div>
+  ${m.plans.map((p,j)=>`<div class="plan"><div class="ch"><span class="hint"><b style="font:600 13px Roboto">Plan ${j+1}</b></span>${B(`del-plan:${i}:${j}`,'✕','ib del','Remove plan')}</div>
    <div class="lbls"><span>LEAD</span><span>BACK</span></div>
    <div class="sel"><div class="g">${pick(`${Q}.plans.${j}.l.0`,p.l[0],msets)}${pick(`${Q}.plans.${j}.l.1`,p.l[1],msets)}</div><div class="g">${pick(`${Q}.plans.${j}.b.0`,p.b[0],msets)}${pick(`${Q}.plans.${j}.b.1`,p.b[1],msets)}</div></div>
    <textarea data-k="${Q}.plans.${j}.note" placeholder="Plan note (e.g. HH Expanding Force)" aria-label="Plan note" style="min-height:64px">${esc(p.note)}</textarea></div>`).join('')}
