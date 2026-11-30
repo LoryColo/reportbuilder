@@ -189,6 +189,7 @@ details.sec .body{padding-top:16px}
 <button class="tb" id="bpub" hidden>Publish</button>
 <button class="tb" id="blogin" hidden>Sign in with Google</button>
 <button class="tb" id="blogout" hidden>Sign out</button>
+<button class="tb" id="bpdf" title="Open the print dialog: choose “Save as PDF”">PDF</button>
 <button class="tb" id="bmd">Plain .md</button>
 <button class="tb pri" id="bzip">Download for GitHub (.zip)</button>
 <button class="tb" id="bmenu" aria-label="Menu" aria-haspopup="true">Menu</button>
@@ -719,6 +720,36 @@ $('bzip').addEventListener('click',async e=>{const b=e.currentTarget,lbl=b.textC
   for(const p of need){const bl=await compose(p);files.push({name:p,data:new Uint8Array(await bl.arrayBuffer())})}
   await offer(slug()+'.zip',zip(files))}catch(err){console.error(err);toast('Could not build the zip')}finally{b.textContent=lbl;b.disabled=false}});
 $('bmd').addEventListener('click',()=>{const t=gen(R,'web');offer(slug()+'.md',t,t)});
+/* ---------- PDF: the web page laid out for print, saved via the browser's "Save as PDF" ---------- */
+const PRINT_CSS=`@page{margin:14mm 12mm}
+@media print{html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-size:12.5px}main{max-width:none;padding:0}
+h1,h2,h3,h4,summary{break-after:avoid}tr,img,.vlink,.badge,.rt-team{break-inside:avoid}details{border-color:#ddd}summary{list-style:none;cursor:auto}summary::-webkit-details-marker{display:none}
+.rt-tablist{display:none}.rt-scroll{overflow:visible}pre{white-space:pre-wrap}a{text-decoration:none}}
+.pr-tab{font-weight:800;color:var(--red);margin:1.1em 0 .2em;break-after:avoid}.vlink{border:1px dashed var(--line);border-radius:10px;padding:8px 12px;margin:.8em 0}.vlink a{word-break:break-all}`;
+function printPrep(d){
+ d.querySelectorAll('.rt-tabs').forEach(w=>{const bs=[...w.querySelectorAll('[role=tab]')];
+  [...w.querySelectorAll('[role=tabpanel]')].forEach((p,i)=>{p.hidden=false;if(bs[i]){const h=d.createElement('div');h.className='pr-tab';h.textContent=bs[i].textContent;p.before(h)}})});
+ d.querySelectorAll('details').forEach(x=>x.open=true);
+ d.querySelectorAll('iframe').forEach(f=>{const box=f.closest('.vid,.stand')||f;let url='',m;
+  if(f.dataset.twitch)url='https://www.twitch.tv/videos/'+f.dataset.twitch;
+  else if((m=/youtube(?:-nocookie)?\.com\/embed\/([\w-]+)(?:\?start=(\d+))?/.exec(f.src||'')))url='https://youtu.be/'+m[1]+(m[2]?'?t='+m[2]:'');
+  if(box.classList.contains('stand')&&box.querySelector('a')){f.remove();return}
+  if(!url){box.remove();return}
+  const p=d.createElement('p');p.className='vlink';p.append('▶ '+(f.title||'Video')+': ');const a=d.createElement('a');a.href=a.textContent=url;p.append(a);box.replaceWith(p)});
+ d.querySelectorAll('script').forEach(x=>x.remove())}
+async function printHtml(){let html=pageHtml().replace('</style>',PRINT_CSS+'</style>').replace(/<script>[\s\S]*?<\/script>/,'');
+ for(const p of [...NEED]){try{const u=await urlFor(p);html=html.split(`src="${p}"`).join(`src="${u}"`)}catch(_){}}
+ return html.replace(/<title>[^<]*<\/title>/,`<title>${esc(slug())}</title>`)}
+$('bpdf').addEventListener('click',async e=>{const b=e.currentTarget,lbl=b.textContent;b.textContent='Preparing…';b.disabled=true;
+ let f;try{const html=await printHtml();f=document.createElement('iframe');f.id='printframe';f.setAttribute('aria-hidden','true');f.tabIndex=-1;
+  f.style.cssText='position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;visibility:hidden';
+  await new Promise(ok=>{f.onload=ok;f.srcdoc=html;document.body.appendChild(f)});
+  const d=f.contentDocument,w=f.contentWindow;printPrep(d);
+  d.querySelectorAll('img').forEach(i=>i.loading='eager');
+  await Promise.race([Promise.all([d.fonts?d.fonts.ready:0,...[...d.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r}))]),new Promise(r=>setTimeout(r,8000))]);
+  w.addEventListener('afterprint',()=>setTimeout(()=>f.remove(),500));toast('Choose “Save as PDF” as the printer');w.focus();w.print();
+  setTimeout(()=>f.isConnected&&f.remove(),120000)}
+ catch(err){console.error(err);toast('Could not prepare the PDF');f&&f.remove()}finally{b.textContent=lbl;b.disabled=false}});
 $('bcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(gen(R,'gh'));toast('README copied (images come from the zip)')}catch(_){toast('Copy blocked by the browser')}});
 let PVM='p';const pv=m=>{PVM=m;$('pvp').setAttribute('aria-pressed',m==='p');$('pvm').setAttribute('aria-pressed',m==='m');$('pvw').setAttribute('aria-pressed',m==='w');$('out').hidden=m!=='p';$('src').hidden=m!=='m';$('pvframe').hidden=m!=='w';$('pvhint').textContent=m==='w'?'index.html from the zip: GitHub Pages serves this page':'Rendered like GitHub, from the same files as the zip';if(m==='w')renderPage();if(POP)popWrite()};
 $('pvp').addEventListener('click',()=>pv('p'));$('pvm').addEventListener('click',()=>pv('m'));$('pvw').addEventListener('click',()=>pv('w'));
@@ -933,7 +964,7 @@ $('punpub').addEventListener('click',async e=>{const b=e.currentTarget,pub=CLOUD
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('pdlg').hidden=true});
 
 /* ---------- mobile menu ---------- */
-const SHEET=[['bnew','New report'],['bimp','Import .md / .zip'],['bshare','Share'],['bpub','Publish'],['bzip','Download for GitHub (.zip)','pri'],['bmd','Download plain .md'],['blogin','Sign in with Google','pri'],['blogout','Sign out'],['bdel','','del']];
+const SHEET=[['bnew','New report'],['bimp','Import .md / .zip'],['bshare','Share'],['bpub','Publish'],['bzip','Download for GitHub (.zip)','pri'],['bpdf','Save as PDF'],['bmd','Download plain .md'],['blogin','Sign in with Google','pri'],['blogout','Sign out'],['bdel','','del']];
 function renderSheet(){$('sheetbox').innerHTML=(me?`<div class="sh">Signed in as ${esc(me.email)}</div>`:'')+`<div class="sh">${esc($('status').textContent)}</div>`+
  SHEET.filter(([id])=>!$(id).hidden).map(([id,l,c])=>`<button data-proxy="${id}" class="${c||''}">${id==='bdel'?($('bdel').dataset.armed?'Tap again to delete':'Delete report'):l}</button>`).join('')+`<button data-proxy="close">Close</button>`}
 $('bmenu').addEventListener('click',()=>{renderSheet();$('sheet').hidden=false});
