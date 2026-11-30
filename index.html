@@ -147,9 +147,23 @@ details.sec .body{padding-top:16px}
 .ib{min-height:44px;min-width:44px}
 #ed,#pv{padding-bottom:24px}
 .paper{padding:16px;border-radius:10px}
-.pvbar{display:none}main{grid-template-columns:minmax(0,1fr)}#ed{border-right:0}main[data-tab=edit] #pv,main[data-tab=preview] #ed,main[data-tab=md] #ed{display:none}.top select{max-width:170px}}
+.pvbar{display:none}main{grid-template-columns:minmax(0,1fr)}#ed{border-right:0}main[data-tab=edit] #pv,main[data-tab=preview] #ed,main[data-tab=md] #ed,main[data-tab=page] #ed{display:none}.top select{max-width:170px}}
 @media(max-width:700px){.top .sp{display:none}.brand .bt{display:none}.brand{margin-right:0}.top .tb{display:none}.top #bmenu{display:inline-flex;align-items:center}.who{display:none}.top select{flex:1;max-width:none;min-width:0}.top{padding-top:calc(8px + env(safe-area-inset-top))}.status{width:100%;order:9;font-size:12px}}
 @media(max-width:600px){.status{width:100%;order:9}.row2,.row3{grid-template-columns:minmax(0,1fr)}}
+.mbar{display:flex;gap:6px;margin:-4px 0 4px}.ib.mb{font-size:12.5px;min-height:30px}
+.thumbrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.thumbpv{max-width:220px;max-height:124px;border-radius:8px;border:1px solid var(--line);object-fit:cover}
+.upl{display:inline-flex;align-items:center;cursor:pointer}
+.phase{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;margin-top:6px}
+.phn{font:600 15px Inter,sans-serif;border:1px solid var(--line);border-radius:8px;padding:6px 8px;flex:1;min-width:0}
+.round{border-top:1px solid var(--line);padding-top:6px}.round>summary{cursor:pointer;list-style:none}.round>summary::-webkit-details-marker{display:none}.round[open]>summary{margin-bottom:6px}
+.round>*:not(summary){margin-bottom:8px}
+.rres{font:700 12px Inter,sans-serif;letter-spacing:.08em;color:var(--redink)}
+.row4{display:grid;grid-template-columns:1fr 1fr 2fr 1fr;gap:8px}@media(max-width:900px){.row4{grid-template-columns:1fr 1fr}}
+#mpop{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px;display:grid;gap:6px;width:min(360px,92vw)}
+#mpop input{border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+#pvframe{width:100%;border:0;min-height:70vh;background:#fff;border-radius:8px}
+.phase.off{opacity:.7;background:var(--bg)}.phon{display:flex;align-items:center}.phon input{width:20px;height:20px}
+.rwbox{border:1px dashed var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:6px}.rwpaste{display:grid;gap:6px}
 </style>
 </head>
 <body>
@@ -170,12 +184,12 @@ details.sec .body{padding-top:16px}
 <button class="tb pri" id="bzip">Download for GitHub (.zip)</button>
 <button class="tb" id="bmenu" aria-label="Menu" aria-haspopup="true">Menu</button>
 </div>
-<div class="tabs" role="tablist"><button data-t="edit" aria-selected="true">Edit</button><button data-t="preview" aria-selected="false">Preview</button><button data-t="md" aria-selected="false">README.md</button></div>
+<div class="tabs" role="tablist"><button data-t="edit" aria-selected="true">Edit</button><button data-t="preview" aria-selected="false">Preview</button><button data-t="md" aria-selected="false">README.md</button><button data-t="page" aria-selected="false">Page</button></div>
 <main id="main" data-tab="edit">
 <div class="pane" id="ed"></div>
 <div class="pane" id="pv">
-<div class="pvbar"><button id="pvp" aria-pressed="true">Preview</button><button id="pvm" aria-pressed="false">README.md</button><button id="bcopy">Copy README</button><span class="hint">Rendered like GitHub, from the same files as the zip</span></div>
-<div class="paper"><div class="md" id="out"></div><pre class="src" id="src" hidden></pre></div>
+<div class="pvbar"><button id="pvp" aria-pressed="true">Preview</button><button id="pvm" aria-pressed="false">README.md</button><button id="pvw" aria-pressed="false">Web page</button><button id="bcopy">Copy README</button><span class="hint" id="pvhint">Rendered like GitHub, from the same files as the zip</span></div>
+<div class="paper"><div class="md" id="out"></div><pre class="src" id="src" hidden></pre><iframe id="pvframe" title="Web page preview" hidden></iframe></div>
 </div>
 </main>
 <div class="dlg" id="dlg" hidden><div class="dlgbox" role="dialog" aria-modal="true" aria-labelledby="dlgt">
@@ -198,7 +212,7 @@ const RCOL={favorable:['#dcf5df','#1d6b2e'],even:['#fdf0cf','#8a5a00'],hard:['#f
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let A=null,KEYS=[];
-let R=null,RID=null,REPORTS={},db=null,uid=null,vEdit=0;
+let R=null,RID=null,REPORTS={},db=null,uid=null,vEdit=0;Object.defineProperty(window,'TRB',{get:()=>R});
 const toast=t=>{const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),2200)};
 const clone=o=>JSON.parse(JSON.stringify(o));
 
@@ -219,6 +233,7 @@ const fileFor=(name,item)=>{const k=monKey(name);if(!k)return null;return `image
 const IMG={};const loadImg=src=>IMG[src]||(IMG[src]=new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src}));
 const BLOB={},URLS={};
 async function compose(path){
+ if(path==='images/thumbnail.webp')return (await fetch(R.thumb)).blob();
  if(BLOB[path])return BLOB[path];
  const c=document.createElement('canvas'),g=c.getContext('2d');let m;
  if((m=/^images\/badge-(\w+)\.png$/.exec(path))){
@@ -234,7 +249,7 @@ async function compose(path){
    g.imageSmoothingEnabled=false;g.drawImage(it,(k%ic)*S,Math.floor(k/ic)*S,S,S,C-T,C-T,T,T)}
  }
  BLOB[path]=await new Promise(r=>c.toBlob(r,'image/png'));return BLOB[path]}
-async function urlFor(path){if(URLS[path])return URLS[path];const b=await compose(path);return URLS[path]=URL.createObjectURL(b)}
+async function urlFor(path){if(path==='images/thumbnail.webp')return R.thumb;if(URLS[path])return URLS[path];const b=await compose(path);return URLS[path]=URL.createObjectURL(b)}
 
 /* ---------- parsing ---------- */
 function parseSD(txt){
@@ -259,16 +274,58 @@ const findSet=(sets,name)=>sets.find(s=>norm(s.species)===norm(name))||sets.find
 let NEED=new Set();
 function img(mode,name,item,w,shiny){
  const k=monKey(name);if(!k)return `**${esc(name)}**`;
- if(mode==='gh'){const f=fileFor(name,item);NEED.add(f);return `<img src="${f}" alt="${esc(disp(name))}${item?' @ '+esc(item):''}" width="${w}">`}
+ if(mode==='gh'||mode==='page'){const f=fileFor(name,item);NEED.add(f);return `<img src="${f}" alt="${esc(disp(name))}${item?' @ '+esc(item):''}" width="${w}">`}
  const hd=hdItem(item),it=hasItem(item)?`<img src="${GH}/items/${hd&&hd[2]==='w'?'dream-world/':''}${itemKey(item)}.png" alt="${esc(item)}" width="${Math.max(20,Math.round(w*.35))}">`:'';
  return `<img src="${GH}/pokemon/other/home/${shiny?'shiny/':''}${A.id[k]}.png" alt="${esc(disp(name))}" width="${w}">${it}`}
-const badge=(mode,r)=>{if(!RATE[r])return '';if(mode==='gh'){const f=`images/badge-${r}.png`;NEED.add(f);return ` <img src="${f}" alt="${RATE[r]}" height="22">`}return ` · **${RATE[r]}**`};
-function shortcodes(mode,t){return String(t||'').replace(/\{([A-Za-z][\w .'’:-]*?)(?:\s*@\s*([^{}\n]+?))?\}/g,(all,sp,it)=>monKey(sp)?img(mode,sp,it,40):all)}
+const badge=(mode,r)=>{if(!RATE[r])return '';if(mode==='page')return ` <span class="badge b-${r}">${RATE[r]}</span>`;if(mode==='gh'){const f=`images/badge-${r}.png`;NEED.add(f);return ` <img src="${f}" alt="${RATE[r]}" height="22">`}return ` · **${RATE[r]}**`};
+const ytId=u=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|shorts\/|embed\/))([\w-]{11})/.exec(u||'');return m?m[1]:null};
+const ytStart=u=>{const m=/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?(?:&|$)/.exec(u||'');return m?(+(m[1]||0))*3600+(+(m[2]||0))*60+(+(m[3]||0)):0};
+const twId=u=>{const m=/twitch\.tv\/videos\/(\d+)/.exec(u||'');return m?m[1]:null};
+function videoBlock(mode,url,title){url=String(url||'').trim();if(!url)return '';title=title||'Watch the match';const y=ytId(url),tw=twId(url),s=ytStart(url);
+ if(mode==='page'){if(y)return `<div class="vid"><iframe src="https://www.youtube-nocookie.com/embed/${y}${s?'?start='+s:''}" title="${esc(title)}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
+  if(tw)return `<div class="vid"><iframe data-twitch="${tw}" title="${esc(title)}" loading="lazy" allowfullscreen></iframe></div>`;
+  return `<p><a href="${esc(url)}">${esc(title)}</a></p>`}
+ if(y)return `<a href="${esc(url)}"><img src="https://img.youtube.com/vi/${y}/hqdefault.jpg" alt="${esc(title)}" width="480"></a>`;
+ return `<a href="${esc(url)}">▶ ${esc(title)}</a>`}
+function shortcodes(mode,t){return String(t||'')
+ .replace(/@\[([^\]]*)\]\(([^)\s]+)\)/g,(all,ti,u)=>'\n\n'+videoBlock(mode,u,ti)+'\n\n')
+ .replace(/\{([A-Za-z][\w .'’:-]*?)(?:\s*@\s*([^{}\n]+?))?\}/g,(all,sp,it)=>monKey(sp)?img(mode,sp,it,40):all)}
+const RESC={W:'w',L:'l',T:'t',D:'t'};
+function resultHtml(mode,r){r=String(r||'').trim().toUpperCase();if(!r)return '—';if(mode==='page')return `<span class="res">${[...r].map(c=>`<span class="r-${RESC[c]||'x'}">${esc(c)}</span>`).join('')}</span>`;return `<b>${esc(r)}</b>`}
+const roundWon=r=>{r=String(r||'').toUpperCase();const w=(r.match(/W/g)||[]).length,l=(r.match(/L/g)||[]).length;return w>l?1:l>w?-1:0};
+function flagImg(cc){cc=String(cc||'').trim().toLowerCase();return /^[a-z]{2}$/.test(cc)?`<img src="https://flagcdn.com/24x18/${cc}.png" width="24" height="18" alt="${cc.toUpperCase()}">`:''}
+function genRun(mode,L){const evs=(R.events||[]).filter(e=>e.name||e.text||(e.phases||[]).length);if(!evs.length)return;
+ L.push('## Tournament run','');
+ for(const e of evs){L.push(`### ${e.name||'Tournament'}`,'');if((e.text||'').trim())L.push(shortcodes(mode,e.text),'');
+  for(const ph of e.phases||[]){if(ph.on===false)continue;const rds=ph.rounds||[];if(!rds.length&&!(ph.summary||'').trim())continue;L.push(`#### ${ph.name||'Rounds'}`,'');
+   const lab=(r,i)=>r.label||('R'+(i+1));
+   const cells=(r,i)=>{const op=oppList(r.team);return {round:esc(lab(r,i)),res:resultHtml(mode,r.result),opp:`${flagImg(r.flag)}${r.flag?'<br>':''}<b>${esc(r.opp||'—')}</b>`,team:op.map(o=>img(mode,o.sp,o.item,40)).join(''),list:r.list?`<a href="${esc(r.list)}">${/reportworm/.test(r.list)?'Teamsheet':'Paste'}</a>`:'—'}};
+   if(mode==='page'&&rds.length){const head='<tr><th>Round</th><th>Result</th><th>Opponent</th><th>Opponent’s team</th><th>List</th></tr>';
+    const panels=rds.map((r,i)=>{const c=cells(r,i);const txt=(r.text||'').trim()?marked.parse(shortcodes('page',r.text)):'';
+     return `<div class="rt-panel" role="tabpanel"${i?' hidden':''}><div class="rt-scroll"><table class="rt"><thead>${head}</thead><tbody><tr><td>${c.round}</td><td>${c.res}</td><td>${c.opp}</td><td class="rt-team">${c.team||'—'}</td><td>${c.list}</td></tr></tbody></table></div>${txt?`<div class="rt-text">${txt}</div>`:''}${videoBlock('page',r.video,`${lab(r,i)} vs ${r.opp||'opponent'}`)}</div>`}).join('');
+    L.push((`<div class="rt-tabs"><div class="rt-tablist" role="tablist">${rds.map((r,i)=>`<button role="tab" aria-selected="${!i}">${esc(lab(r,i))}</button>`).join('')}</div>${panels}</div>`).replace(/\n\s*\n/g,'\n'),'')}
+   else if(rds.length){const hasV=rds.some(r=>(r.video||'').trim());
+    L.push(`<table><tr><th>Round</th><th>Result</th><th>Opponent</th><th>Opponent’s team</th><th>List</th>${hasV?'<th>Video</th>':''}</tr>`+rds.map((r,i)=>{const c=cells(r,i);return `<tr><td align="center">${c.round}</td><td align="center">${c.res}</td><td align="center">${c.opp}</td><td>${c.team||'—'}</td><td align="center">${c.list}</td>${hasV?`<td align="center">${r.video?`<a href="${esc(r.video)}">Watch</a>`:'—'}</td>`:''}</tr>`}).join('')+'</table>','');
+    for(const [i,r] of rds.entries()){if(!(r.text||'').trim()&&!(r.video||'').trim())continue;
+     L.push(`<details><summary><b>${esc(lab(r,i))}${r.opp?' vs '+esc(r.opp):''}${r.result?' · '+esc(String(r.result).toUpperCase()):''}</b></summary>`,'',shortcodes(mode,r.text||''),'',videoBlock(mode,r.video,`${lab(r,i)} vs ${r.opp||'opponent'}`),'','</details>','')}}
+   if((ph.summary||'').trim())L.push(shortcodes(mode,ph.summary),'')}
+  const sm=e.standMode||'link',url=(e.standings||'').trim();if(sm==='none')continue;
+  const st=(e.stand||[]),N=+e.standN||16;
+  if((sm==='table'||sm==='both')&&st.length){const rows=st.filter(s=>s.place<=N||s.me);
+   const tr=s=>{const tm=oppList(s.team).map(o=>img(mode,o.sp,o.item,mode==='page'?36:32)).join('');const nm=`${flagImg(s.flag)} ${s.url?`<a href="${esc(s.url)}">${esc(s.name)}</a>`:esc(s.name)}`;
+    return mode==='page'?`<tr${s.me?' class="me"':''}><td>${s.place}</td><td class="st-name">${nm}</td><td>${esc(s.rec)}</td><td class="rt-team">${tm}</td></tr>`
+     :`<tr><td align="center">${s.me?'<b>'+s.place+'</b>':s.place}</td><td>${s.me?'<b>'+nm+'</b>':nm}</td><td align="center">${s.me?'<b>'+esc(s.rec)+'</b>':esc(s.rec)}</td><td>${tm}</td></tr>`};
+   L.push(`#### Standings${e.standCount?` <sub>(${e.standCount} players)</sub>`:''}`,'');
+   L.push((mode==='page'?'<div class="rt-scroll"><table class="rt st">':'<table>')+'<tr><th>#</th><th>Player</th><th>Record</th><th>Team</th></tr>'+rows.map((s,k)=>(k&&s.me&&s.place>N?`<tr><td colspan="4" align="center">…</td></tr>`:'')+tr(s)).join('')+(mode==='page'?'</table></div>':'</table>'),'')}
+  if(mode==='page'&&(sm==='embed'||sm==='both')&&url)L.push(`<div class="stand"><iframe src="${esc(url)}" title="Standings" loading="lazy"></iframe><a href="${esc(url)}">Open the full standings</a></div>`,'');
+  else if(url)L.push(`[Full standings](${url})`,'')}}
 function gen(R,mode){
  NEED=new Set();const L=[],vs=R.versions.map(v=>parseSD(v.showdown));
  L.push(`# ${R.title||'Team report'}`,'');if(R.meta)L.push(`*${R.meta}*`,'');
  const cv=vs[R.cover]||vs[0]||[];
- if(cv.length){const cell=s=>`<td align="center">${img(mode,s.species,s.item,110,s.shiny)}<br><b>${esc(disp(s.species))}</b><br><sub>${esc(s.item)}</sub></td>`;const rows=[];for(let i=0;i<cv.length;i+=3)rows.push('<tr>'+cv.slice(i,i+3).map(cell).join('')+'</tr>');L.push('<table>'+rows.join('')+'</table>','')}
+ const showThumb=R.thumb&&R.header!=='team',showTeam=!R.thumb||R.header==='team'||R.header==='both';
+ if(showThumb){if(mode==='web')L.push(`<p align="center"><img src="${R.thumb}" alt="${esc(R.title||'Thumbnail')}" width="100%"></p>`,'');else{NEED.add('images/thumbnail.webp');L.push(`<p align="center"><img src="images/thumbnail.webp" alt="${esc(R.title||'Thumbnail')}" width="100%"></p>`,'')}}
+ if(cv.length&&showTeam){const cell=s=>`<td align="center">${img(mode,s.species,s.item,110,s.shiny)}<br><b>${esc(disp(s.species))}</b><br><sub>${esc(s.item)}</sub></td>`;const rows=[];for(let i=0;i<cv.length;i+=3)rows.push('<tr>'+cv.slice(i,i+3).map(cell).join('')+'</tr>');L.push('<table>'+rows.join('')+'</table>','')}
  if(R.intro.trim())L.push('## Intro','',shortcodes(mode,R.intro),'');
  if(R.steps.length){L.push('## Teambuilding','');
   for(const st of R.steps){L.push(`### ${st.title||'Step'}`,'');const tl=teamLines(st.team);
@@ -286,12 +343,13 @@ function gen(R,mode){
    L.push('<details><summary>Showdown export</summary>','','```text',v.showdown.trim(),'```','','</details>','')}
   if(v.calcs.trim())L.push('### Calcs','','```text',v.calcs.trim(),'```','');
 });
+ genRun(mode,L);
  const ms=vs[R.muVer]||vs[vs.length-1]||[];
  if(R.matchups.length){L.push('## Matchups','');
    for(const m of R.matchups){L.push(`### ${m.title||'Matchup'}${badge(mode,m.rating)}`,'');
     const op=oppList(m.opp);if(op.length||m.paste)L.push('<p>'+op.map(o=>img(mode,o.sp,o.item,56)).join(' ')+(m.paste?`${op.length?'<br>':''}<a href="${esc(m.paste)}">Opponent paste</a>`:'')+'</p>','');
     if(m.desc.trim())L.push(shortcodes(mode,m.desc),'');
-    const slot=arr=>arr.filter(Boolean).map(n=>{if(/^any$/i.test(n))return '<i>Any</i>';const t=findSet(ms,n);return `${img(mode,t?t.species:n,t?t.item:'',48,t?.shiny)} ${esc(disp(t?t.species:n))}`}).join('<br>')||'—';
+    const nm=R.muNames!==false;const slot=arr=>arr.filter(Boolean).map(n=>{if(/^any$/i.test(n))return '<i>Any</i>';const t=findSet(ms,n);return `${img(mode,t?t.species:n,t?t.item:'',48,t?.shiny)}${nm?' '+esc(disp(t?t.species:n)):''}`}).join(nm?'<br>':' ')||'—';
     if(m.plans.length){const notes=m.plans.some(p=>p.note.trim());L.push(`| | Lead | Back |${notes?' Notes |':''}`,`|---|---|---|${notes?'---|':''}`);
      m.plans.forEach((p,i)=>L.push(`| ${m.plans.length>1?'Plan '+(i+1):'Plan'} | ${slot(p.l)} | ${slot(p.b)} |${notes?' '+esc(p.note.trim()).replace(/\|/g,'\\|').replace(/\r?\n+/g,'<br>')+' |':''}`));L.push('')}}}
  if(R.outro.trim())L.push('## Closing thoughts','',shortcodes(mode,R.outro),'');
@@ -302,6 +360,7 @@ function gen(R,mode){
 /* ---------- preview ---------- */
 let md='',rTok=0;
 async function render(){
+ if(PVM==='w')renderPage();
  const tok=++rTok;md=gen(R,'gh');$('src').textContent=md;
  const out=$('out');out.innerHTML=marked.parse(md.replace(/<!-- team-report-data:[^>]*-->/,''));
  out.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener'});
@@ -310,6 +369,7 @@ async function render(){
 /* ---------- editor ---------- */
 const F=(k,v,label,ph='',hint='')=>`<label class="f">${label}${hint?` <small>${hint}</small>`:''}<input type="text" data-k="${k}" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
 const T=(k,v,label,cls='',hint='',ph='',h='')=>`<label class="f">${label}${hint?` <small>${hint}</small>`:''}<textarea data-k="${k}" class="${cls}" placeholder="${esc(ph)}"${h?` style="min-height:${h}px"`:''}>${esc(v)}</textarea></label>`;
+const TM=(k,v,label,hint='',ph='',h='')=>T(k,v,label,'',hint,ph,h)+`<div class="mbar">${B('media:'+k+':img','+ Image link','ib mb')}${B('media:'+k+':vid','+ Video link','ib mb')}</div>`;
 const B=(act,txt,cls='ib',lbl='')=>`<button class="${cls}" data-act="${act}"${lbl?` aria-label="${lbl}"`:''}>${txt}</button>`;
 function mi(name,item,w){const k=monKey(name);if(!k)return `<span class="mi" style="width:${w}px;height:${w}px" title="${esc(name)}"></span>`;
  const p=A.m.i[k],c=A.m.cols,x=(p[1]%c)*w,y=Math.floor(p[1]/c)*w;
@@ -324,22 +384,47 @@ function warnFor(list){const bad=[...new Set(list.filter(t=>!monKey(t.sp)).map(t
 function pick(k,val,sets){const t=val&&!/^any$/i.test(val)?findSet(sets,val):null;
  const opts=['',...sets.map(s=>s.species),'Any'];if(val&&!opts.some(o=>norm(o)===norm(val)))opts.splice(1,0,val);
  return `<span class="pick">${t?mi(t.species,t.item,34):'<span style="width:34px;height:34px;flex:none"></span>'}<select data-k="${k}" aria-label="Pokémon">${opts.map(o=>`<option value="${esc(o)}"${norm(o)===norm(val||'')?' selected':''}>${o?esc(disp(o)):'—'}</option>`).join('')}</select></span>`}
+const FONTS=['Inter','Roboto','Montserrat','Poppins','Open Sans','Lato','Barlow','Rubik','Nunito Sans','Source Sans 3','Work Sans','Saira','Oswald'];
+function runEditor(o,co){
+ const ev=(e,i)=>{const E=`events.${i}`;return `<details class="card" data-cid="${e._id}"${co(e._id)?' open':''}><summary class="ch"><b class="tt">${esc(e.name||'Tournament '+(i+1))}</b><span class="row">${B('up-ev:'+i,'↑','ib','Move up')}${B('dn-ev:'+i,'↓','ib','Move down')}${B('del-ev:'+i,'Remove','ib del')}</span></summary>
+  <div class="rwbox"><div class="row2">${F(`${E}.rw`,e.rw,'Reportworm player page','https://standings.reportworm.com/2027/stuttgart/player/your-name','fills rounds, opponents, flags and teams')}<div class="f"><span>&nbsp;</span>${B(`rw-imp:${i}`,'Import from Reportworm','ib pri')}</div></div><div class="rwpaste" data-rw="${i}" hidden></div></div>
+  ${F(`${E}.name`,e.name,'Tournament','Worlds 2026, NAIC…')}
+  ${TM(`${E}.text`,e.text,'Story of the run','Markdown, shown before the rounds','',90)}
+  ${e.phases.map((p,j)=>{const P=`${E}.phases.${j}`;const rec=p.rounds.filter(r=>String(r.result||'').trim()).reduce((a,r)=>{const w=roundWon(r.result);a[w>0?0:w<0?1:2]++;return a},[0,0,0]);
+   const on=p.on!==false;return `<div class="phase${on?'':' off'}"><div class="ch"><label class="phon" title="Include this phase in the report"><input type="checkbox" data-k="${P}.on"${on?' checked':''}></label><input type="text" class="phn" data-k="${P}.name" value="${esc(p.name)}" placeholder="Day 1 – Swiss" aria-label="Phase name"><span class="hint">${on?rec[0]+'-'+rec[1]+(rec[2]?'-'+rec[2]:''):'not reached'}</span><span class="row">${B(`up-ph:${i}:${j}`,'↑','ib','Move up')}${B(`del-ph:${i}:${j}`,'✕','ib del','Remove phase')}</span></div>${on?`
+   ${p.rounds.map((r,k)=>{const Rk=`${P}.rounds.${k}`,op=oppList(r.team);return `<details class="round" data-cid="${r._id}"${co(r._id)?' open':''}><summary class="ch"><b class="tt">${esc(r.label||'R'+(k+1))}${r.result?` <span class="rres">${esc(String(r.result).toUpperCase())}</span>`:''} ${r.opp?'vs '+esc(r.opp):''}<span class="mini">${chips(op,20).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B(`up-rd:${i}:${j}:${k}`,'↑','ib','Move up')}${B(`del-rd:${i}:${j}:${k}`,'✕','ib del','Remove round')}</span></summary>
+    <div class="row4">${F(`${Rk}.label`,r.label,'Round','R'+(k+1))}${F(`${Rk}.result`,r.result,'Result','WLW')}${F(`${Rk}.opp`,r.opp,'Opponent','Name')}${F(`${Rk}.flag`,r.flag,'Country','IT','2-letter code')}</div>
+    <div class="row2"><div class="f">${T(`${Rk}.team`,r.team,'Opponent team','code','Species per line, or paste their team','',110)}${B(`paste:${Rk}.team`,'Paste from clipboard','ib pastebtn')}</div><div class="f"><span class="hint">Preview</span><span data-chips="${Rk}.team" data-opp="1">${chips(op)}</span>${warnFor(op)}</div></div>
+    <div class="row2">${F(`${Rk}.list`,r.list,'Opponent list link','https://pokepast.es/…')}${F(`${Rk}.video`,r.video,'Video (YouTube/Twitch)','https://youtu.be/…?t=1234')}</div>
+    ${TM(`${Rk}.text`,r.text,'Notes on the round','Markdown','',70)}</details>`}).join('')}
+   ${B(`add-rd:${i}:${j}`,'+ Round','add')}
+   ${TM(`${P}.summary`,p.summary,'Summary line','e.g. 6-0 (12-4), advancing to Day 2','',40)}`:''}</div>`}).join('')}
+  <div class="row">${B(`add-ph:${i}`,'+ Phase (Day 1, Day 2, Top cut)','add')}</div>
+  <div class="row3">${F(`${E}.standings`,e.standings,'Standings link','https://standings.reportworm.com/2027/…')}
+   <label class="f">Standings in the report<select class="in" data-k="${E}.standMode">${[['link','Link only'],['table','Table'],['embed','Embedded page'],['both','Table + embedded page'],['none','Hide']].map(([k,l])=>`<option value="${k}"${(e.standMode||'link')===k?' selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="f">Table rows<select class="in" data-k="${E}.standN" data-num="1">${[8,16,32].map(n=>`<option value="${n}"${(+e.standN||16)===n?' selected':''}>Top ${n}</option>`).join('')}</select></label></div>
+  <div class="hint">${(e.stand||[]).length?`Table data from Reportworm: ${e.stand.length} players saved (re-import to refresh). Your row is always included and highlighted.`:'The table needs an import from Reportworm. "Embedded page" shows the live standings in the web page only (GitHub README can’t embed pages).'}</div></details>`};
+ return `<details class="sec" data-s="run"${o('run')}><summary>Tournament run</summary><div class="body">${(R.events||[]).map(ev).join('')}${B('add-ev','+ Add tournament','add')}</div></details>`}
 function renderEditor(){
  const vs=R.versions;vEdit=Math.max(0,Math.min(vEdit,vs.length-1));const v=vs[vEdit];
  const open=new Set([...document.querySelectorAll('details.sec[open]')].map(d=>d.dataset.s));const o=s=>open.size?(open.has(s)?' open':''):(s==='team'||s==='mu'?' open':'');
  const sets=v?parseSD(v.showdown):[];const P=`versions.${vEdit}`;const msets=parseSD((vs[R.muVer]||vs[vs.length-1]||{}).showdown);
  const mob=isMob(),co=(id)=>OPEN.has(id)?OPEN.get(id):!mob;
- const navs=[['info','Report'],['steps','Building'],['team','Team'],['calcs','Calcs'],['mu','Matchups']];
+ const navs=[['info','Report'],['steps','Building'],['team','Team'],['calcs','Calcs'],['run','Run'],['mu','Matchups']];
  $('ed').innerHTML=`<nav class="secnav" aria-label="Sections">${navs.map(([s,l])=>`<button data-sec="${s}" aria-pressed="${SEC===s}">${l}</button>`).join('')}</nav><details class="sec" data-s="info"${o('info')}><summary>Report</summary><div class="body">
  ${F('title',R.title,'Title')}${F('meta',R.meta,'Subtitle','VGC team report · Regulation · Your name')}
- <label class="f">Team shown in the header<select class="in" data-k="cover" data-num="1">${vs.map((x,i)=>`<option value="${i}"${+R.cover===i?' selected':''}>${esc(x.name||'Team '+(i+1))}</option>`).join('')}</select></label>
- ${T('intro',R.intro,'Intro','','Markdown. {Species} or {Species @ Item} inserts a sprite.')}
- ${T('outro',R.outro,'Closing thoughts','','Optional')}</div></details>
+ <div class="row2"><label class="f">Team shown in the header<select class="in" data-k="cover" data-num="1">${vs.map((x,i)=>`<option value="${i}"${+R.cover===i?' selected':''}>${esc(x.name||'Team '+(i+1))}</option>`).join('')}</select></label>
+ <label class="f">Header shows<select class="in" data-k="header">${[['auto',R.thumb?'Thumbnail':'Team'],['team','Team only'],['thumb','Thumbnail only'],['both','Thumbnail + team']].map(([k,l])=>`<option value="${k}"${(R.header||'auto')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
+ <div class="f"><span>Thumbnail <small>JPG/PNG/WebP up to 10 MB; resized to 1280 px and compressed under 250 KB</small></span>
+  <div class="thumbrow">${R.thumb?`<img class="thumbpv" src="${R.thumb}" alt="Thumbnail">`:''}<label class="ib upl">${R.thumb?'Replace':'Upload thumbnail'}<input type="file" id="thumbin" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>${R.thumb?B('del-thumb','Remove','ib del'):''}</div></div>
+ <label class="f">Web page font <small>any Google Fonts name; used by the web page export, not by GitHub README</small><input type="text" data-k="font" value="${esc(R.font||'')}" placeholder="Roboto" list="fontlist"></label><datalist id="fontlist">${FONTS.map(f=>`<option value="${f}">`).join('')}</datalist>
+ ${TM('intro',R.intro,'Intro','Markdown. {Species} or {Species @ Item} inserts a sprite.')}
+ ${TM('outro',R.outro,'Closing thoughts','Optional')}</div></details>
  <details class="sec" data-s="steps"${o('steps')}><summary>Teambuilding steps</summary><div class="body">
  ${R.steps.map((st,i)=>{const tl=teamLines(st.team);return `<details class="card" data-cid="${st._id}"${co(st._id)?' open':''}><summary class="ch"><b class="tt">${esc(st.title||'Step '+(i+1))} <span class="mini">${chips(tl,22).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B('up-step:'+i,'↑','ib','Move up')}${B('dn-step:'+i,'↓','ib','Move down')}${B('del-step:'+i,'Remove','ib del')}</span></summary>
   ${F(`steps.${i}.title`,st.title,'Title')}
   <div class="row2">${T(`steps.${i}.team`,st.team,'Team','code','Species @ Item per line, + marks new','',150)}<div class="f"><span class="hint">Preview</span><span data-chips="steps.${i}.team">${chips(tl)}</span>${warnFor(tl)}</div></div>
-  ${T(`steps.${i}.text`,st.text,'Text','','Markdown')}</details>`}).join('')}
+  ${TM(`steps.${i}.text`,st.text,'Text','Markdown')}</details>`}).join('')}
  ${B('add-step','+ Add step','add')}</div></details>
  <details class="sec" data-s="team"${o('team')}><summary>Team versions</summary><div class="body">
  <div class="vt">${vs.map((x,i)=>`<button data-act="ver:${i}" aria-pressed="${i===vEdit}">${esc(x.name||'Team '+(i+1))}</button>`).join('')}<button data-act="add-ver">+ Version</button></div>
@@ -350,12 +435,14 @@ function renderEditor(){
  <div class="row">${vEdit>0?B('vup:'+vEdit,'Move earlier'):''}${B('dup-ver:'+vEdit,'Duplicate as new version')}${vs.length>1?B('del-ver:'+vEdit,'Delete version','ib del'):''}</div>`:''}
  </div></details>
  ${v?`<details class="sec" data-s="calcs"${o('calcs')}><summary>Calcs · ${esc(v.name)}</summary><div class="body">${T(`${P}.calcs`,v.calcs,'Calcs','code','paste lines from the damage calculator; shown as a code block','32+ Atk Kingambit Sucker Punch vs. 26 HP / 0 Def Mega Froslass: 85.3 - 101.7% -- 6.25% chance to OHKO')}</div></details>`:''}
+ ${runEditor(o,co)}
  <details class="sec" data-s="mu"${o('mu')}><summary>Matchups</summary><div class="body">
  <label class="f">Team used for lead / back<select class="in" data-k="muVer" data-num="1">${vs.map((x,i)=>`<option value="${i}"${+R.muVer===i?' selected':''}>${esc(x.name||'Team '+(i+1))}</option>`).join('')}</select></label>
+ <label class="row hint"><input type="checkbox" data-k="muNames"${R.muNames!==false?' checked':''}> Show Pokémon names next to the icons in plans</label>
  ${R.matchups.map((m,i)=>{const op=oppList(m.opp),Q=`matchups.${i}`;return `<details class="card" data-cid="${m._id}"${co(m._id)?' open':''}><summary class="ch"><b class="tt">${esc(m.title||'Matchup '+(i+1))}${RATE[m.rating]?`<span class="badge b-${m.rating}">${RATE[m.rating]}</span>`:''}<span class="mini">${chips(op,22).replace('class="chips"','class="chips mini"')}</span></b><span class="row">${B(`up-mu:${i}`,'↑','ib','Move up')}${B(`dn-mu:${i}`,'↓','ib','Move down')}${B(`del-mu:${i}`,'Remove','ib del')}</span></summary>
   <div class="row3">${F(`${Q}.title`,m.title,'Name','Big lizards, Big 6…')}<label class="f">Matchup<select class="in" data-k="${Q}.rating"><option value="">No label</option>${Object.entries(RATE).map(([k,l])=>`<option value="${k}"${m.rating===k?' selected':''}>${l}</option>`).join('')}</select></label>${F(`${Q}.paste`,m.paste,'Opponent paste','https://pokepast.es/…')}</div>
   <div class="row2"><div class="f">${T(`${Q}.opp`,m.opp,'Opponent team','code','Species @ Item per line, or paste their whole team','',130)}${B(`paste:${Q}.opp`,'Paste from clipboard','ib pastebtn')}</div><div class="f"><span class="hint">Preview</span><span data-chips="${Q}.opp" data-opp="1">${chips(op)}</span>${warnFor(op)}</div></div>
-  ${T(`${Q}.desc`,m.desc,'How to play it','','Markdown','',70)}
+  ${TM(`${Q}.desc`,m.desc,'How to play it','Markdown','',70)}
   ${m.plans.map((p,j)=>`<div class="plan"><div class="ch"><span class="hint"><b style="font:600 13px Inter">Plan ${j+1}</b></span>${B(`del-plan:${i}:${j}`,'✕','ib del','Remove plan')}</div>
    <div class="lbls"><span>LEAD</span><span>BACK</span></div>
    <div class="sel"><div class="g">${pick(`${Q}.plans.${j}.l.0`,p.l[0],msets)}${pick(`${Q}.plans.${j}.l.1`,p.l[1],msets)}</div><div class="g">${pick(`${Q}.plans.${j}.b.0`,p.b[0],msets)}${pick(`${Q}.plans.${j}.b.1`,p.b[1],msets)}</div></div>
@@ -376,10 +463,11 @@ $('ed').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return
  if(ch){const tl=ch.dataset.opp?oppList(val):teamLines(val);ch.innerHTML=chips(tl);ch.parentElement.querySelectorAll('.warn').forEach(x=>x.remove());ch.insertAdjacentHTML('afterend',warnFor(tl))}
  if(/\.showdown$/.test(k)){clearTimeout(renderEditor.t);renderEditor.t=setTimeout(()=>refocus(renderEditor),600)}
  else if(t.tagName==='SELECT'||t.type==='checkbox')renderEditor();
- else if(/\.name$|\.title$/.test(k)&&k!=='title'){clearTimeout(renderEditor.t);renderEditor.t=setTimeout(()=>refocus(renderEditor),800)}
+ else if(/\.name$|\.title$|\.label$|\.result$|\.opp$/.test(k)&&k!=='title'){clearTimeout(renderEditor.t);renderEditor.t=setTimeout(()=>refocus(renderEditor),800)}
  changed()});
 $('ed').addEventListener('click',e=>{const sb=e.target.closest('[data-sec]');if(sb){SEC=sb.dataset.sec;renderEditor();$('ed').scrollTop=0;return}
  const b=e.target.closest('[data-act]');if(!b)return;if(b.closest('summary'))e.preventDefault();
+ if(b.dataset.act.startsWith('media:')){const [,key,kind]=b.dataset.act.split(':');mediaPop(b,key,kind);return}
  if(b.dataset.act.startsWith('paste:')){const key=b.dataset.act.slice(6),el=document.querySelector(`[data-k="${CSS.escape(key)}"]`);
   (navigator.clipboard&&navigator.clipboard.readText?navigator.clipboard.readText():Promise.reject()).then(t=>{if(!t){toast('Clipboard is empty');return}el.value=t;el.dispatchEvent(new Event('input',{bubbles:true}));toast('Pasted')}).catch(()=>{el.focus();toast('Long-press the field and choose Paste')});return}const [act,a,c]=b.dataset.act.split(':');const v=R.versions[vEdit];const i=+a,j=+c;
  switch(act){
@@ -395,8 +483,102 @@ $('ed').addEventListener('click',e=>{const sb=e.target.closest('[data-sec]');if(
   case 'up-mu':mv(R.matchups,i,-1);break;case 'dn-mu':mv(R.matchups,i,1);break;
   case 'add-plan':R.matchups[i].plans.push({_id:uid8(),l:['',''],b:['',''],note:''});break;
   case 'del-plan':R.matchups[i].plans.splice(j,1);break;
+  case 'del-thumb':R.thumb='';break;
+  case 'rw-imp':rwImport(i);return;
+  case 'rw-json':{const ta=document.querySelector(`.rwpaste[data-rw="${i}"] textarea`);try{rwApply(i,JSON.parse(ta.value))}catch(err){toast(err instanceof SyntaxError?'That is not the JSON from the API page':(err.message||'Import failed'))}return}
+  case 'add-ev':{const id=uid8();OPEN.set(id,true);R.events.push({_id:id,name:'',text:'',standings:'',phases:['Day 1','Day 2','Top cut'].map((n,k)=>({_id:uid8(),name:n,on:k===0,summary:'',rounds:[]}))});break}
+  case 'del-ev':if(b.dataset.armed){R.events.splice(i,1)}else{b.dataset.armed=1;b.textContent='Confirm';return}break;
+  case 'up-ev':mv(R.events,i,-1);break;case 'dn-ev':mv(R.events,i,1);break;
+  case 'add-ph':R.events[i].phases.push({_id:uid8(),name:'',on:true,summary:'',rounds:[]});break;
+  case 'del-ph':if(b.dataset.armed){R.events[i].phases.splice(j,1)}else{b.dataset.armed=1;b.textContent='Confirm';return}break;
+  case 'up-ph':mv(R.events[i].phases,j,-1);break;
+  case 'add-rd':{const rs=R.events[i].phases[j].rounds,id=uid8();OPEN.set(id,true);rs.push({_id:id,label:'R'+(rs.length+1),result:'',opp:'',flag:'',team:'',list:'',video:'',text:''});break}
+  case 'del-rd':{const k=+b.dataset.act.split(':')[3];R.events[i].phases[j].rounds.splice(k,1);break}
+  case 'up-rd':{const k=+b.dataset.act.split(':')[3];mv(R.events[i].phases[j].rounds,k,-1);break}
   default:return}
  renderEditor();if(act!=='ver')changed()});
+
+/* ---------- web page export ---------- */
+const PAGE_CSS=`:root{--red:#d7263d;--ink:#16181d;--mute:#5d6470;--line:#e3e5ea;--soft:#f6f7f9}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:16.5px/1.65 var(--font),system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:2.3rem;line-height:1.15;margin:.2em 0 .3em}h2{font-size:1.75rem;margin:2.2em 0 .7em;padding-bottom:.15em;border-bottom:4px solid var(--red);display:table}h3{font-size:1.25rem;margin:1.8em 0 .5em}h4{font-size:1.05rem;margin:1.6em 0 .5em;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+a{color:var(--red)}img{max-width:100%;height:auto}p>img[width="100%"]{border-radius:12px}
+table{border-collapse:collapse;width:100%;margin:1em 0;font-size:.95em}td,th{border:1px solid var(--line);padding:8px 10px;vertical-align:middle}th{background:var(--soft);text-align:left}
+pre{background:#0f1115;color:#e7e9ee;padding:14px;border-radius:10px;overflow:auto;font-size:13px}code{font-family:ui-monospace,Menlo,monospace}
+details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:10px 0}summary{cursor:pointer;font-weight:600}
+.badge{font-size:.62em;font-weight:700;letter-spacing:.06em;padding:3px 10px;border-radius:999px;text-transform:uppercase;vertical-align:middle}.b-favorable{background:#dff3e4;color:#17672f}.b-even{background:#fff0c9;color:#7a5600}.b-hard{background:#fde0e0;color:#a3141f}
+.rt-tablist{display:flex;gap:4px;flex-wrap:wrap;margin:.6em 0}.rt-tablist button{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;cursor:pointer}.rt-tablist button[aria-selected=true]{background:var(--red);border-color:var(--red);color:#fff}
+.rt-scroll{overflow-x:auto}.rt{margin:.4em 0}.rt th{background:var(--red);color:#fff;border-color:var(--red);text-align:center}.rt td{text-align:center}.rt-team{white-space:nowrap}.rt-team img{width:44px}
+.res span{font-weight:800;margin:0 1px}.r-w{color:#17803a}.r-l{color:#c8102e}.r-t{color:#9a6b00}
+.rt-text{margin:.6em 0}.vid{position:relative;aspect-ratio:16/9;margin:1em 0;border-radius:12px;overflow:hidden;background:#000}.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.st td{text-align:center}.st .st-name{text-align:left;white-space:nowrap}.st tr.me td{background:#fff1f2;font-weight:700}.st .rt-team img{width:36px}.stand{margin:1.2em 0}.stand iframe{width:100%;height:640px;border:1px solid var(--line);border-radius:12px}.stand a{display:inline-block;margin-top:6px}
+footer{color:var(--mute);font-size:.85em;margin-top:3em}`;
+const PAGE_JS=`document.querySelectorAll('.rt-tabs').forEach(w=>{const bs=[...w.querySelectorAll('[role=tab]')],ps=[...w.querySelectorAll('[role=tabpanel]')];bs.forEach((b,i)=>b.addEventListener('click',()=>{bs.forEach((x,j)=>x.setAttribute('aria-selected',i===j));ps.forEach((p,j)=>p.hidden=i!==j)}))});
+document.querySelectorAll('iframe[data-twitch]').forEach(f=>{f.src='https://player.twitch.tv/?video=v'+f.dataset.twitch+'&parent='+(location.hostname||'localhost')+'&autoplay=false'});`;
+function pageHtml(){const body=marked.parse(gen(R,'page').replace(/<!-- team-report-data:[^>]*-->/,'').replace(/^<sub>Sprites:.*$/m,''));
+ const font=(R.font||'').trim()||'Roboto',fq=encodeURIComponent(font).replace(/%20/g,'+');
+ return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(R.title||'Team report')}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=${fq}:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<style>:root{--font:'${font.replace(/'/g,'')}'}${PAGE_CSS}</style></head><body><main>${body}<footer>Sprites: Pokémon HOME renders via PokeAPI. Built with Team Report Builder.</footer></main><script>${PAGE_JS}<\/script></body></html>`}
+let pTok=0;async function renderPage(){const tok=++pTok;let html=pageHtml();
+ for(const p of [...NEED]){try{const u=await urlFor(p);html=html.split(`src="${p}"`).join(`src="${u}"`)}catch(_){}}
+ if(tok!==pTok)return;const f=$('pvframe');f.onload=()=>{const fit=()=>{try{f.style.height=(f.contentDocument.documentElement.scrollHeight+8)+'px'}catch(_){}};fit();setTimeout(fit,800);setTimeout(fit,2500)};f.srcdoc=html}
+
+/* ---------- Reportworm import ---------- */
+function rwParse(u){const m=/standings\.reportworm\.com\/(\d{4}|grassroots)\/([0-9a-z-]+)(?:\/player\/([0-9a-z-]+))?/i.exec(u||'');return m?{season:m[1],ev:m[2].toLowerCase(),player:(m[3]||'').toLowerCase()}:null}
+async function rwImport(i){const e=R.events[i],p=rwParse(e.rw);
+ if(!p||!p.player){toast('Paste your player page link, e.g. …/2027/stuttgart/player/your-name');return}
+ const api=`https://standings.reportworm.com/api/v1/${p.season}/${p.ev}`;toast('Loading from Reportworm…');
+ try{const r=await fetch(api);if(!r.ok)throw new Error('HTTP '+r.status);rwApply(i,await r.json())}
+ catch(err){const box=document.querySelector(`.rwpaste[data-rw="${i}"]`);box.hidden=false;
+  box.innerHTML=`<div class="hint">Reportworm can't be read directly from here. Open <a href="${api}" target="_blank" rel="noopener">${esc(api)}</a>, select all (Ctrl/Cmd+A), copy, and paste it below.</div><textarea class="code" placeholder="Paste the JSON here" style="min-height:90px"></textarea>${B('rw-json:'+i,'Import pasted data','ib pri')}`}}
+const rwAlt=a=>{if(!a)return '';const m=/^Mega (.+?)(?: ([XY]))?$/.exec(a.name||'');for(const c of [a.name,m&&(m[1]+'-Mega'+(m[2]?'-'+m[2]:'')),a.code])if(c&&monKey(c))return c;return ''};
+const rwTeam=team=>team.map(t=>{const n=rwAlt(t.alt)||(t.name||'');return n+(t.item?' @ '+t.item:'')}).join('\n');
+function rwApply(i,d){const e=R.events[i],p=rwParse(e.rw);if(!d||!d.standings)throw new Error('No standings in that data');
+ const me=d.standings[p.player];if(!me)throw new Error(`Player "${p.player}" not found in this event`);
+ const base=`https://standings.reportworm.com/${p.season}/${p.ev}`;
+ if(!e.name)e.name=(d.event&&d.event.name)||p.ev;e.standings=base;
+ const old=new Map();e.phases.forEach(ph=>ph.rounds.forEach(r=>old.set(r.label,r)));
+ const names=['Day 1','Day 2','Top cut'];while(e.phases.length<3)e.phases.push({_id:uid8(),name:names[e.phases.length],on:false,summary:'',rounds:[]});
+ const by=[[],[],[]];
+ for(const rd of me.rounds||[]){const ph=Math.min(3,Math.max(1,+rd.phase||1))-1,o=rd.opp&&d.standings[rd.opp];
+  const label=/^\d+$/.test(String(rd.rname??rd.round))?'R'+(rd.rname??rd.round):String(rd.rname),prev=old.get(label)||{};
+  by[ph].push({_id:prev._id||uid8(),label,result:rd.bye?'W':(rd.res||'').toUpperCase(),opp:rd.bye?'Bye':rd.late?'No show':o?o.name:(rd.opp||'—'),flag:o?(o.country||''):'',
+   team:o&&o.team?rwTeam(o.team):'',list:o?`${base}/player/${rd.opp}`:'',video:prev.video||'',text:prev.text||''})}
+ by.forEach((rs,k)=>{const ph=e.phases[k];if(rs.length){ph.rounds=rs;ph.on=true;const w=rs.filter(r=>roundWon(r.result)>0).length,l=rs.filter(r=>roundWon(r.result)<0).length;if(!ph.summary)ph.summary=`${w}-${l}`}else if(k>0&&!ph.rounds.length)ph.on=false});
+ if(!e.text&&me.place)e.text=`Finished **${me.place}${['th','st','nd','rd'][(me.place%100-20)%10]||['th','st','nd','rd'][me.place%100]||'th'}** out of ${d.event&&d.event.playerCount||'?'} players with a ${me.record?`${me.record.w}-${me.record.l}${me.record.t?'-'+me.record.t:''}`:''} record.`;
+ const all=Object.values(d.standings).filter(s=>s.place>0).sort((a,b)=>a.place-b.place);
+ const row=s=>({place:s.place,name:s.name,flag:s.country||'',rec:s.record?`${s.record.w}-${s.record.l}${s.record.t?'-'+s.record.t:''}`:'',team:s.team?rwTeam(s.team):'',me:s.code===p.player?1:0,url:`${base}/player/${s.code}`});
+ e.stand=all.slice(0,32).map(row);if(me.place>32)e.stand.push(row(me));e.standCount=d.event&&d.event.playerCount||all.length;
+ if(!e.standMode)e.standMode='table';if(!e.standN)e.standN=16;
+ renderEditor();changed();toast(`Imported ${(me.rounds||[]).length} rounds`)}
+
+/* ---------- image / video link popover ---------- */
+let LASTTA=null;document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('#ed textarea'))LASTTA=e.target});
+function mediaPop(btn,key,kind){document.getElementById('mpop')?.remove();const ta=document.querySelector(`[data-k="${CSS.escape(key)}"]`);if(!ta)return;
+ const d=document.createElement('div');d.id='mpop';d.innerHTML=`<b>${kind==='img'?'Insert image from a link':'Insert video (YouTube or Twitch)'}</b><input type="url" placeholder="https://…" aria-label="Link"><input type="text" placeholder="${kind==='img'?'Description (alt text)':'Title'}" aria-label="Title"><span class="hint">${kind==='img'?'Use a direct image link (ends in .png/.jpg/.webp, or Imgur “Copy image address”).':'Embedded in the web page; in the README it shows the thumbnail linking to the video.'}</span><div class="row"><button class="ib pri">Insert</button><button class="ib">Cancel</button></div>`;
+ document.body.appendChild(d);const r=btn.getBoundingClientRect();d.style.left=Math.max(8,Math.min(r.left,innerWidth-d.offsetWidth-8))+'px';d.style.top=Math.min(r.bottom+6,innerHeight-d.offsetHeight-8)+'px';
+ const [u,t]=d.querySelectorAll('input'),[ok,no]=d.querySelectorAll('button');u.focus();no.onclick=()=>d.remove();
+ ok.onclick=()=>{const url=u.value.trim();if(!/^https?:\/\//i.test(url)){toast('Enter a full https:// link');return}
+  if(kind==='vid'&&!ytId(url)&&!twId(url)){toast('Only YouTube and Twitch video links can be embedded');return}
+  const snip=kind==='img'?`![${t.value.trim()||'image'}](${url})`:`@[${t.value.trim()||'Watch the match'}](${url})`;
+  const used=LASTTA===ta,s=used?ta.selectionStart:ta.value.length,e=used?ta.selectionEnd:s,pre=ta.value.slice(0,s),post=ta.value.slice(e);
+  const ins=(pre&&!pre.endsWith('\n')?'\n\n':'')+snip+(post.startsWith('\n')?'':'\n');ta.value=pre+ins+post;ta.dispatchEvent(new Event('input',{bubbles:true}));d.remove();toast('Inserted')};
+ [u,t].forEach(x=>x.addEventListener('keydown',e=>{if(e.key==='Enter')ok.click();if(e.key==='Escape')d.remove()}))}
+
+/* ---------- thumbnail upload ---------- */
+const THUMB_IN=10*1024*1024,THUMB_OUT=250*1024,THUMB_W=1280;
+async function makeThumb(file){if(!/^image\//.test(file.type))throw new Error('Not an image');if(file.size>THUMB_IN)throw new Error('File is over 10 MB');
+ const u=URL.createObjectURL(file);try{const im=await loadImgOnce(u);const s=Math.min(1,THUMB_W/im.naturalWidth);let w=Math.round(im.naturalWidth*s),hh=Math.round(im.naturalHeight*s);
+  for(let tries=0;tries<6;tries++){const c=document.createElement('canvas');c.width=w;c.height=hh;c.getContext('2d').drawImage(im,0,0,w,hh);
+   for(const q of [.85,.75,.65,.55]){const b=await new Promise(r=>c.toBlob(r,'image/webp',q));if(b&&b.type==='image/webp'&&b.size<=THUMB_OUT)return blobToData(b);
+    if(b&&b.type!=='image/webp'){const j=await new Promise(r=>c.toBlob(r,'image/jpeg',q));if(j.size<=THUMB_OUT)return blobToData(j)}}
+   w=Math.round(w*.8);hh=Math.round(hh*.8)}throw new Error('Could not compress under 250 KB')}finally{URL.revokeObjectURL(u)}}
+const loadImgOnce=src=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error('Unreadable image'));i.src=src});
+const blobToData=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+$('ed').addEventListener('change',async e=>{if(e.target.id!=='thumbin')return;const f=e.target.files[0];if(!f)return;
+ try{toast('Compressing…');R.thumb=await makeThumb(f);if(!R.header||R.header==='team')R.header='auto';renderEditor();changed();toast(`Thumbnail saved (${Math.round(R.thumb.length*.75/1024)} KB)`)}catch(err){toast(err.message||'Upload failed')}});
 
 /* ---------- migration from older saved reports ---------- */
 function migrate(r){
@@ -409,7 +591,10 @@ function migrate(r){
  r.v=2;return r}
 const uid8=()=>Math.random().toString(36).slice(2,10);
 function migrate4(r){r=migrate3(r);const add=a=>(a||[]).forEach(x=>{if(x&&typeof x==='object'&&!x._id)x._id=uid8()});
- add(r.steps);add(r.versions);add(r.matchups);(r.matchups||[]).forEach(m=>add(m.plans));r.v=Math.max(r.v||0,4);return r}
+ add(r.steps);add(r.versions);add(r.matchups);(r.matchups||[]).forEach(m=>add(m.plans));
+ if(!Array.isArray(r.events))r.events=[];add(r.events);r.events.forEach(e=>{e.phases=e.phases||[];add(e.phases);e.phases.forEach(p=>{p.rounds=p.rounds||[];add(p.rounds)})});
+ if(r.muNames===undefined)r.muNames=true;if(!r.header)r.header='auto';if(r.thumb===undefined)r.thumb='';if(r.font===undefined)r.font='';
+ r.v=Math.max(r.v||0,5);return r}
 function migrate3(r){r=migrate(r);if(r.v>=3)return r;
  r.matchups=[];for(const v of r.versions||[]){r.matchups.push(...(v.matchups||[]));delete v.matchups}
  r.muVer=(r.versions||[]).length?r.versions.length-1:0;r.v=3;return r}
@@ -461,13 +646,14 @@ async function offer(name,data,fallbackText){
  try{await dl.save({filename:name,data});toast('Saved '+name)}catch(err){if(err&&err.code!=='declined')toast('Download failed: '+(err.code||'error'))}}
 $('bzip').addEventListener('click',async e=>{const b=e.currentTarget,lbl=b.textContent;b.textContent='Building zip…';b.disabled=true;
  try{const readme=gen(R,'gh'),enc=new TextEncoder(),files=[{name:'README.md',data:enc.encode(readme)}];
-  for(const p of NEED){const bl=await compose(p);files.push({name:p,data:new Uint8Array(await bl.arrayBuffer())})}
+  const need=new Set(NEED),page=pageHtml();NEED.forEach(p=>need.add(p));files.push({name:'index.html',data:enc.encode(page)});
+  for(const p of need){const bl=await compose(p);files.push({name:p,data:new Uint8Array(await bl.arrayBuffer())})}
   await offer(slug()+'.zip',zip(files))}catch(err){console.error(err);toast('Could not build the zip')}finally{b.textContent=lbl;b.disabled=false}});
 $('bmd').addEventListener('click',()=>{const t=gen(R,'web');offer(slug()+'.md',t,t)});
 $('bcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(gen(R,'gh'));toast('README copied (images come from the zip)')}catch(_){toast('Copy blocked by the browser')}});
-const pv=m=>{$('pvp').setAttribute('aria-pressed',m==='p');$('pvm').setAttribute('aria-pressed',m==='m');$('out').hidden=m!=='p';$('src').hidden=m==='p'};
-$('pvp').addEventListener('click',()=>pv('p'));$('pvm').addEventListener('click',()=>pv('m'));
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;$('main').dataset.tab=t;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));pv(t==='md'?'m':'p')}));
+let PVM='p';const pv=m=>{PVM=m;$('pvp').setAttribute('aria-pressed',m==='p');$('pvm').setAttribute('aria-pressed',m==='m');$('pvw').setAttribute('aria-pressed',m==='w');$('out').hidden=m!=='p';$('src').hidden=m!=='m';$('pvframe').hidden=m!=='w';$('pvhint').textContent=m==='w'?'index.html from the zip: GitHub Pages serves this page':'Rendered like GitHub, from the same files as the zip';if(m==='w')renderPage()};
+$('pvp').addEventListener('click',()=>pv('p'));$('pvm').addEventListener('click',()=>pv('m'));$('pvw').addEventListener('click',()=>pv('w'));
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;$('main').dataset.tab=t;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));pv(t==='md'?'m':t==='page'?'w':'p')}));
 window.addEventListener('beforeunload',()=>{if(dirty)save()});
 
 /* ---------- three-way merge ---------- */
