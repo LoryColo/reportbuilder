@@ -75,8 +75,7 @@ function showGate(card, auth, A, loginError) {
       ? `<p class="err">Your Patreon account is not an active patron of ${who}${tier}.</p>` : '';
     const err = loginError ? `<p class="err">${esc(loginError)}</p>` : '';
     gate(`${title}<p>For patrons of <strong>${who}</strong>${tier}.</p>${denied}${err}
-<p><a class="btn patreon" href="${AUTH_URL}/patreon/login?return=${encodeURIComponent(location.href.split('#')[0])}">Log in with Patreon</a></p>${signOut}
-<p class="note">Your Patreon name is shown as a watermark on the report.</p>`);
+<p><a class="btn patreon" href="${AUTH_URL}/patreon/login?return=${encodeURIComponent(location.href.split('#')[0])}">Log in with Patreon</a></p>${signOut}`);
   } else {
     const denied = user && user.email ? `<p class="err">${esc(user.email)} is not on the list of invited readers.</p>` : '';
     gate(`${title}<p>This report is shared with invited readers only.</p>${denied}

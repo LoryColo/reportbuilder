@@ -88,7 +88,7 @@ async function check(name, fn) { const ctx = await browser.newContext({ viewport
 const url = (s, hash = '') => `http://localhost:8811/view/?r=${s}&emu=1${hash}`;
 const inFrame = page => page.frameLocator('#frame');
 
-await check('public report renders in the cross-origin frame, no watermark', async page => {
+await check('public report renders in the cross-origin frame, no protections', async page => {
   await page.goto(url('pub'));
   await inFrame(page).locator('h1').first().waitFor({ timeout: 20000 });
   assert.equal(await page.title(), title);
@@ -117,15 +117,14 @@ await check('patron below the tier is refused with a clear message', async page 
   assert.ok(!(await page.evaluate(() => location.hash)), 'token removed from the address bar');
 });
 
-await check('active patron sees the report with watermark, team as images, invisible marks', async page => {
+await check('active patron sees the report: team as images, invisible marks, no visible watermark', async page => {
   await page.goto(url('pat', '#ct=' + customToken('patreon:42', { patreon: { c9: 500 }, patreon_name: 'Test Patron' })));
   const f = inFrame(page);
   await f.locator('h1').first().waitFor({ timeout: 20000 });
-  await f.locator('#wm-overlay').waitFor({ state: 'attached' });
+  await f.locator('canvas').first().waitFor({ state: 'attached' });
   assert.equal(await f.locator('pre').count(), 0, 'pokepastes replaced');
   assert.ok(await f.locator('canvas').count() >= 1);
-  const bg = await f.locator('#wm-overlay').evaluate(e => getComputedStyle(e).backgroundImage);
-  assert.match(decodeURIComponent(bg), /Test Patron · 42 · \d{4}-\d{2}-\d{2}/);
+  assert.equal(await f.locator('#wm-overlay').count(), 0, 'no visible watermark');
   const text = await f.locator('body').evaluate(b => b.textContent);
   assert.match(text, /‍[​‌]{32}‍/, 'zero-width mark present');
   const sel = await f.locator('body').evaluate(b => getComputedStyle(b).userSelect);
@@ -136,6 +135,10 @@ await check('active patron sees the report with watermark, team as images, invis
   assert.equal(canReachParent, false, 'report cannot touch the viewer page');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/viewer-patron.png` });
+  const c = f.locator('canvas').first();
+  await c.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/viewer-patron-team.png` });
 });
 
 await check('invite-only report asks for Google sign-in', async page => {
