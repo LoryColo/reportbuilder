@@ -1,9 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+
+    // Drafts edited in the builder.
     match /reports/{reportId} {
-      function signedIn() { return request.auth != null && request.auth.token.email != null; }
-      function myEmail() { return request.auth.token.email.lower(); }
       function isOwner(d) { return d.owner == request.auth.uid; }
       function isEditor(d) { return myEmail() in d.editors; }
 
@@ -17,6 +20,66 @@ service cloud.firestore {
         && request.resource.data.ownerEmail == resource.data.ownerEmail
         && (isOwner(resource.data) || request.resource.data.editors == resource.data.editors);
       allow delete: if signedIn() && isOwner(resource.data);
+    }
+
+    // Published reports, opened in the viewer.
+    //   published/{slug}               card: title, access, campaign; readable by anyone
+    //   published/{slug}/content/{n}   the report itself, in chunks; readable by who has access
+    //   published/{slug}/private/acl   invited emails; owner only
+    match /published/{slug} {
+      function card() { return get(/databases/$(database)/documents/published/$(slug)).data; }
+      function ownsCard() { return request.auth != null && card().owner == request.auth.uid; }
+      function googleUser() { return signedIn() && request.auth.token.email_verified == true; }
+
+      // Patreon logins carry a `patreon` claim {campaignId: entitled cents}, set by the
+      // login Worker for active patrons only, valid for 24 hours after the login.
+      function patronOk(c) {
+        return request.auth != null
+          && request.auth.token.patreon is map
+          && c.campaignId in request.auth.token.patreon
+          && request.auth.token.patreon[c.campaignId] >= c.minCents
+          && request.auth.token.auth_time > request.time.toMillis() / 1000 - 86400;
+      }
+      function invited() {
+        return googleUser()
+          && myEmail() in get(/databases/$(database)/documents/published/$(slug)/private/acl).data.readers;
+      }
+      function canRead() {
+        let c = card();
+        return c.access == 'public'
+          || ownsCard()
+          || (c.access == 'patreon' && patronOk(c))
+          || (c.access == 'emails' && invited());
+      }
+
+      function validCard(d) {
+        return d.keys().hasOnly(['owner', 'ownerName', 'title', 'subtitle', 'access', 'campaignId', 'campaignName', 'tierName', 'minCents', 'chunks', 'updatedAt'])
+          && d.owner == request.auth.uid
+          && d.title is string && d.title.size() <= 200
+          && d.access in ['public', 'patreon', 'emails']
+          && d.chunks is int && d.chunks >= 1 && d.chunks <= 40
+          && (d.access != 'patreon' || (d.campaignId is string && d.minCents is int && d.minCents >= 0));
+      }
+
+      allow read: if true;
+      allow create: if googleUser() && slug.matches('^[a-z0-9][a-z0-9-]{0,59}$') && validCard(request.resource.data);
+      allow update: if googleUser() && resource.data.owner == request.auth.uid && validCard(request.resource.data);
+      allow delete: if googleUser() && resource.data.owner == request.auth.uid;
+
+      match /content/{n} {
+        allow read: if canRead();
+        allow create, update: if googleUser() && ownsCard()
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is string && request.resource.data.data.size() <= 900000;
+        allow delete: if googleUser() && ownsCard();
+      }
+
+      match /private/{doc} {
+        allow read, delete: if googleUser() && ownsCard();
+        allow create, update: if googleUser() && ownsCard() && doc == 'acl'
+          && request.resource.data.keys().hasOnly(['readers'])
+          && request.resource.data.readers is list && request.resource.data.readers.size() <= 500;
+      }
     }
   }
 }

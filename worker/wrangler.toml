@@ -1,0 +1,6 @@
+name = "reports-auth"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+
+# Segreti (impostati con `npx wrangler secret put NOME`, mai nel repo):
+#   PATREON_CLIENT_ID, PATREON_CLIENT_SECRET, STATE_SECRET
